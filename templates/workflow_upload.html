@@ -1,0 +1,222 @@
+{% extends 'base.html' %}
+
+{% block title %}Upload & Configure | {{ mode.title }} | AttainmentPro{% endblock %}
+
+{% block content %}
+<div class="max-w-1200 mx-auto py-2">
+    <!-- Breadcrumb & Mode Header -->
+    <nav aria-label="breadcrumb" class="mb-3">
+        <ol class="breadcrumb" style="font-size: 0.85rem;">
+            <li class="breadcrumb-item"><a href="{% url 'dashboard' %}" class="text-primary">Dashboard</a></li>
+            <li class="breadcrumb-item"><a href="{% url 'select_mode' %}" class="text-primary">Select Mode</a></li>
+            <li class="breadcrumb-item active" aria-current="page">{{ mode.title }}</li>
+        </ol>
+    </nav>
+
+    <!-- Workflow Stepper Indicator -->
+    <div class="workflow-stepper mb-4">
+        <div class="step-node active">
+            <span class="step-circle">1</span>
+            <span>Upload & Configure</span>
+        </div>
+        <div class="step-node">
+            <span class="step-circle">2</span>
+            <span>Process & Validate</span>
+        </div>
+        <div class="step-node">
+            <span class="step-circle">3</span>
+            <span>Results & Reports</span>
+        </div>
+    </div>
+
+    <!-- Active Mode Indicator Card -->
+    <div class="card-clean p-3 px-4 mb-4 d-flex flex-wrap align-items-center justify-content-between gap-3" style="border-left: 4px solid {{ mode.color }};">
+        <div class="d-flex align-items-center gap-3">
+            <div class="attainment-icon-box" style="width: 44px; height: 44px; background-color: {{ mode.color }}15; color: {{ mode.color }};">
+                <i class="{{ mode.icon }}"></i>
+            </div>
+            <div>
+                <span class="badge-mode" style="background-color: {{ mode.color }}15; color: {{ mode.color }}; border: 1px solid {{ mode.color }}30;">
+                    {{ mode.badge }}
+                </span>
+                <h4 class="mb-0 fw-bold fs-5 mt-1">{{ mode.title }}</h4>
+            </div>
+        </div>
+        <div>
+            <a href="{% url 'select_mode' %}" class="btn btn-sm btn-secondary-google">
+                <i class="fa-solid fa-repeat me-1"></i> Switch Mode
+            </a>
+        </div>
+    </div>
+
+    <form method="POST" enctype="multipart/form-data" id="workflowUploadForm">
+        {% csrf_token %}
+        {{ form.attainment_type }}
+
+        <div class="row g-4">
+            <!-- Left Column: File Upload Area -->
+            <div class="col-lg-6">
+                <div class="card-clean p-4 h-100">
+                    <div class="d-flex align-items-center gap-2 mb-2">
+                        <i class="fa-solid fa-cloud-arrow-up text-primary fs-5"></i>
+                        <h3 class="h5 fw-bold mb-0">Upload Student Marks Excel</h3>
+                    </div>
+                    <p class="text-muted small mb-3">
+                        Upload the course student marks spreadsheet (.xlsx, .xls). Student roll numbers, absent flags (AB), and marks will be parsed automatically.
+                    </p>
+
+                    <!-- Hidden Real File Input -->
+                    {{ form.file }}
+
+                    <!-- Drag & Drop Zone -->
+                    <div class="upload-dropzone" id="uploadDropzone">
+                        <div class="upload-dropzone-icon">
+                            <i class="fa-solid fa-cloud-arrow-up"></i>
+                        </div>
+                        <h4 class="fw-bold text-dark fs-6 mb-1">Drag & drop your Excel file here</h4>
+                        <p class="text-muted small mb-3">or browse from your local computer</p>
+                        <span class="badge bg-light text-secondary border px-3 py-1" style="font-size: 0.75rem;">
+                            Supported Formats: .xlsx, .xls
+                        </span>
+                    </div>
+
+                    <!-- Selected File Preview Card -->
+                    <div class="file-preview-card" id="filePreviewCard">
+                        <div class="d-flex align-items-center gap-3">
+                            <i class="fa-solid fa-file-excel fs-2 text-success"></i>
+                            <div>
+                                <div class="fw-bold text-dark" id="previewFileName">workbook.xlsx</div>
+                                <div class="text-muted small" id="previewFileSize">0 KB</div>
+                            </div>
+                        </div>
+                        <button type="button" class="btn btn-sm btn-outline-danger" id="btnRemoveFile" title="Remove File">
+                            <i class="fa-solid fa-trash-can"></i>
+                        </button>
+                    </div>
+
+                    <!-- Required Columns Reference Box -->
+                    <div class="mt-4 p-3 rounded" style="background-color: #f8fafc; border: 1px solid var(--border-subtle);">
+                        <h6 class="fw-bold text-dark mb-2" style="font-size: 0.82rem;">
+                            <i class="fa-solid fa-table-list text-primary me-2"></i>Expected Column Headers:
+                        </h6>
+                        <ul class="mb-0 ps-3 text-muted small">
+                            {% for col in mode.columns_required %}
+                            <li class="mb-1"><code style="color: #1e40af; background: #e0e7ff; padding: 0.1rem 0.35rem; border-radius: 4px;">{{ col }}</code></li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Column: Course Metadata & Settings Form -->
+            <div class="col-lg-6">
+                <div class="card-clean p-4 h-100">
+                    <div class="d-flex align-items-center gap-2 mb-2">
+                        <i class="fa-solid fa-sliders text-warning fs-5"></i>
+                        <h3 class="h5 fw-bold mb-0">Course Details & Header Metadata</h3>
+                    </div>
+                    <p class="text-muted small mb-3">
+                        These institutional details are stamped into the header cells of the generated Excel reports.
+                    </p>
+
+                    <div class="row g-3">
+                        <div class="col-md-8">
+                            <label class="form-label d-flex align-items-center justify-content-between">
+                                <span>Subject Name / Course Title</span>
+                                <span class="badge" style="background-color: #e0f2fe; color: #0284c7; font-size: 0.7rem; font-weight: 500;">
+                                    <i class="fa-solid fa-file-arrow-down me-1"></i>Download Filename
+                                </span>
+                            </label>
+                            {{ form.course_name }}
+                            <div class="text-muted small mt-1" style="font-size: 0.72rem;">The output Excel file will be downloaded with this name.</div>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">Course Code</label>
+                            {{ form.course_code }}
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label">Academic Year</label>
+                            {{ form.academic_year }}
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Regulation</label>
+                            {{ form.regulation }}
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label">Year & Semester</label>
+                            {{ form.year_semester }}
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Faculty Name</label>
+                            {{ form.faculty_name }}
+                        </div>
+
+                        <div class="col-12">
+                            <label class="form-label">Department</label>
+                            {{ form.department }}
+                        </div>
+
+                        <div class="col-12">
+                            <label class="form-label">College / Institute Name</label>
+                            {{ form.college_name }}
+                        </div>
+
+                        <!-- Mode-specific fields: 60-40 & Lab Survey -->
+                        {% if mode.code == '60_40' or mode.code == 'LAB' %}
+                        <div class="col-12 mt-3 pt-3 border-top">
+                            <h6 class="fw-bold text-dark mb-1" style="font-size: 0.88rem;">
+                                <i class="fa-solid fa-chart-pie text-success me-2"></i>Course End Survey (Indirect Attainment)
+                            </h6>
+                            <p class="text-muted small mb-2">Weightage representations for indirect course survey.</p>
+
+                            <div class="row g-2">
+                                <div class="col-md-6">
+                                    <label class="form-label">CO1 Survey Formula</label>
+                                    {{ form.survey_co1 }}
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label">CO2 Survey Formula</label>
+                                    {{ form.survey_co2 }}
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label">CO3 Formula</label>
+                                    {{ form.survey_co3 }}
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label">CO4 Formula</label>
+                                    {{ form.survey_co4 }}
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label">CO5 Formula</label>
+                                    {{ form.survey_co5 }}
+                                </div>
+                            </div>
+                        </div>
+                        {% endif %}
+
+                        {% if mode.code == 'LAB' %}
+                        <div class="col-md-6">
+                            <label class="form-label">Year Admitted</label>
+                            {{ form.year_admitted }}
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Class</label>
+                            {{ form.class_name }}
+                        </div>
+                        {% endif %}
+                    </div>
+
+                    <div class="mt-4 pt-3 text-end border-top">
+                        <button type="submit" class="btn-primary-google px-4 py-2" id="btnSubmitWorkflow" disabled>
+                            <i class="fa-solid fa-play"></i>
+                            <span>Validate & Calculate Attainment</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </form>
+</div>
+{% endblock %}

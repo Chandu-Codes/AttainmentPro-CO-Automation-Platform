@@ -1,0 +1,97 @@
+{% extends 'base.html' %}
+
+{% block title %}Processing {{ mode.title }} | AttainmentPro{% endblock %}
+
+{% block content %}
+<div class="max-w-800 mx-auto py-3">
+    <!-- Stepper Indicator -->
+    <div class="workflow-stepper mb-4">
+        <div class="step-node completed">
+            <span class="step-circle"><i class="fa-solid fa-check"></i></span>
+            <span>Upload & Configure</span>
+        </div>
+        <div class="step-node active">
+            <span class="step-circle">2</span>
+            <span>Process & Validate</span>
+        </div>
+        <div class="step-node">
+            <span class="step-circle">3</span>
+            <span>Results & Reports</span>
+        </div>
+    </div>
+
+    <div class="card-clean p-4 p-md-5 mx-auto text-center" id="processingWorkflowBox" style="max-width: 650px;">
+        <div class="attainment-icon-box mx-auto mb-3" style="width: 58px; height: 58px; background-color: {{ mode.color }}15; color: {{ mode.color }}; font-size: 1.5rem;">
+            <i class="{{ mode.icon }}"></i>
+        </div>
+        <h2 class="h4 fw-bold mb-1">Calculating {{ mode.title }}</h2>
+        <p class="text-muted small mb-4">
+            Processing file: <strong class="text-dark">{{ upload.original_filename }}</strong>
+        </p>
+
+        {% if error_msg %}
+        <div class="alert alert-google-danger text-start mb-4">
+            <h6 class="fw-bold mb-1"><i class="fa-solid fa-triangle-exclamation me-2"></i>Processing Error</h6>
+            <p class="small mb-3">{{ error_msg }}</p>
+            <a href="{% url 'workflow_upload' upload.attainment_type %}" class="btn btn-sm btn-secondary-google">
+                <i class="fa-solid fa-arrow-left me-1"></i> Return to Upload & Edit
+            </a>
+        </div>
+        {% else %}
+        <!-- Multi-Step Animated Progression Cards -->
+        <div class="text-start mb-4">
+            <div class="processing-step-card" id="step1">
+                <div class="step-indicator-icon me-2 text-muted" style="width: 24px; text-align: center; font-weight: 700;">1</div>
+                <div>
+                    <div class="fw-bold text-dark" style="font-size: 0.9rem;">Reading Excel File</div>
+                    <div class="text-muted small">Inspecting worksheets and parsing student rows</div>
+                </div>
+            </div>
+
+            <div class="processing-step-card" id="step2">
+                <div class="step-indicator-icon me-2 text-muted" style="width: 24px; text-align: center; font-weight: 700;">2</div>
+                <div>
+                    <div class="fw-bold text-dark" style="font-size: 0.9rem;">Validating Structure & Cleaning Marks</div>
+                    <div class="text-muted small">Normalizing headers and reconciling absent flags (AB)</div>
+                </div>
+            </div>
+
+            <div class="processing-step-card" id="step3">
+                <div class="step-indicator-icon me-2 text-muted" style="width: 24px; text-align: center; font-weight: 700;">3</div>
+                <div>
+                    <div class="fw-bold text-dark" style="font-size: 0.9rem;">Executing {{ mode.title }} Engine</div>
+                    <div class="text-muted small">Computing question-level and internal/external mark shares</div>
+                </div>
+            </div>
+
+            <div class="processing-step-card" id="step4">
+                <div class="step-indicator-icon me-2 text-muted" style="width: 24px; text-align: center; font-weight: 700;">4</div>
+                <div>
+                    <div class="fw-bold text-dark" style="font-size: 0.9rem;">Evaluating CO & PO Attainments</div>
+                    <div class="text-muted small">Mapping scores against institutional OBE rubric thresholds</div>
+                </div>
+            </div>
+
+            <div class="processing-step-card" id="step5">
+                <div class="step-indicator-icon me-2 text-muted" style="width: 24px; text-align: center; font-weight: 700;">5</div>
+                <div>
+                    <div class="fw-bold text-dark" style="font-size: 0.9rem;">Generating Formatted Excel Workbook</div>
+                    <div class="text-muted small">Applying institutional styles, formulas, borders, and charts</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Hidden trigger form that runs the backend engine -->
+        <form method="POST" id="triggerCalculationForm" style="display: none;">
+            {% csrf_token %}
+            <input type="hidden" name="run_pipeline" value="1">
+        </form>
+
+        <div class="text-muted small">
+            <i class="fa-solid fa-circle-notch fa-spin text-primary me-2"></i>
+            <span>Attainment calculations running... Please do not close this window.</span>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

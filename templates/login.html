@@ -1,0 +1,152 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login | AttainmentPro</title>
+
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+    <!-- Bootstrap 5 CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" crossorigin="anonymous">
+
+    <!-- FontAwesome 6 Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" crossorigin="anonymous">
+
+    <!-- Main Stylesheet -->
+    <link rel="stylesheet" href="{% static 'css/style.css' %}">
+
+    <style>
+        body {
+            background-color: #f8fafd;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 2rem 1rem;
+        }
+
+        .auth-container {
+            max-width: 440px;
+            width: 100%;
+        }
+
+        .auth-card {
+            background-color: #ffffff;
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-xl);
+            padding: 2.5rem 2.25rem;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.05), 0 8px 10px -6px rgba(0, 0, 0, 0.01);
+        }
+    </style>
+</head>
+<body>
+
+<div class="auth-container">
+    <!-- Brand Header -->
+    <div class="text-center mb-4">
+        <a href="{% url 'landing' %}" class="d-inline-flex align-items-center gap-2 text-decoration-none">
+            <div class="brand-icon-box" style="width: 42px; height: 42px; font-size: 1.25rem;">
+                <i class="fa-solid fa-graduation-cap"></i>
+            </div>
+            <div class="brand-title-group text-start">
+                <h2 style="font-size: 1.35rem;">Attainment<span>Pro</span></h2>
+                <p>Automate &bull; Analyze &bull; Achieve</p>
+            </div>
+        </a>
+    </div>
+
+    <!-- Login Card -->
+    <div class="auth-card">
+        <div class="text-center mb-4">
+            <h1 class="h4 fw-bold text-dark mb-1">Welcome back</h1>
+            <p class="text-muted small">Sign in with your institutional credentials</p>
+        </div>
+
+        <!-- Flash Messages / Redirect Notices -->
+        {% if messages %}
+        <div class="mb-3">
+            {% for message in messages %}
+            <div class="alert {% if message.tags == 'error' %}alert-google-danger{% elif message.tags == 'success' %}alert-google-success{% else %}alert-google-info{% endif %} d-flex align-items-center gap-2 mb-2 p-2 px-3 small">
+                <i class="fa-solid {% if message.tags == 'error' %}fa-circle-exclamation{% elif message.tags == 'success' %}fa-circle-check{% else %}fa-circle-info{% endif %}"></i>
+                <div>{{ message }}</div>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+
+        {% if next %}
+        <div class="alert alert-google-info d-flex align-items-center gap-2 mb-3 p-2 px-3 small">
+            <i class="fa-solid fa-lock"></i>
+            <div>Please sign in to access the requested module.</div>
+        </div>
+        {% endif %}
+
+        <form method="POST" id="loginForm" action="{% url 'login' %}{% if next %}?next={{ next }}{% endif %}">
+            {% csrf_token %}
+            {% if next %}
+            <input type="hidden" name="next" value="{{ next }}">
+            {% endif %}
+
+            <div class="mb-3">
+                <label for="loginEmail" class="form-label">Email or Username</label>
+                {{ form.username_or_email }}
+            </div>
+
+            <div class="mb-3">
+                <label for="loginPassword" class="form-label">Password</label>
+                {{ form.password }}
+            </div>
+
+            <div class="d-flex align-items-center justify-content-between mb-4">
+                <div class="form-check">
+                    {{ form.remember_me }}
+                    <label class="form-check-label text-muted small" for="{{ form.remember_me.id_for_label }}">
+                        Remember me
+                    </label>
+                </div>
+            </div>
+
+            <button type="submit" class="btn-primary-google w-100 justify-content-center py-2 fs-6 mb-3" id="btnSubmitLogin">
+                <span id="loginBtnText">Sign In</span>
+                <i class="fa-solid fa-arrow-right ms-2" id="loginBtnIcon"></i>
+            </button>
+        </form>
+
+        <div class="text-center pt-2 border-top">
+            <p class="text-muted small mb-0">
+                Don't have an account? <a href="{% url 'signup' %}{% if next %}?next={{ next }}{% endif %}" class="text-primary fw-semibold text-decoration-none">Sign up</a>
+            </p>
+        </div>
+    </div>
+
+    <!-- Back to Public Site -->
+    <div class="text-center mt-3">
+        <a href="{% url 'landing' %}" class="text-muted small text-decoration-none">
+            <i class="fa-solid fa-arrow-left me-1"></i> Back to AttainmentPro
+        </a>
+    </div>
+</div>
+
+<script>
+    // Form submission loading state
+    const loginForm = document.getElementById('loginForm');
+    const loginBtn = document.getElementById('btnSubmitLogin');
+    const btnText = document.getElementById('loginBtnText');
+    const btnIcon = document.getElementById('loginBtnIcon');
+
+    if (loginForm && loginBtn) {
+        loginForm.addEventListener('submit', () => {
+            loginBtn.disabled = true;
+            btnText.textContent = "Signing in...";
+            btnIcon.className = "fa-solid fa-circle-notch fa-spin ms-2";
+        });
+    }
+</script>
+
+</body>
+</html>

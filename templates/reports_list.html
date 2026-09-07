@@ -1,0 +1,120 @@
+{% extends 'base.html' %}
+
+{% block title %}Generated Reports & Analytics | AttainmentPro{% endblock %}
+
+{% block content %}
+<div class="max-w-1200 mx-auto py-2">
+    <!-- Breadcrumb -->
+    <nav aria-label="breadcrumb" class="mb-3">
+        <ol class="breadcrumb" style="font-size: 0.85rem;">
+            <li class="breadcrumb-item"><a href="{% url 'dashboard' %}" class="text-primary">Dashboard</a></li>
+            <li class="breadcrumb-item active" aria-current="page">Reports & Analytics</li>
+        </ol>
+    </nav>
+
+    <!-- Header & Action Row -->
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+        <div>
+            <h1 class="h4 fw-bold mb-1 text-dark">Generated Attainment Reports</h1>
+            <p class="text-muted small mb-0">Browse and download previously computed course outcome workbooks</p>
+        </div>
+        <a href="{% url 'select_mode' %}" class="btn-primary-google">
+            <i class="fa-solid fa-plus"></i>
+            <span>New Calculation</span>
+        </a>
+    </div>
+
+    <!-- Filter Pills Card -->
+    <div class="card-clean p-3 mb-4 d-flex flex-wrap align-items-center justify-content-between gap-3">
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <span class="text-muted small me-1"><i class="fa-solid fa-filter me-1"></i>Filter by Model:</span>
+            <a href="{% url 'reports_list' %}" class="btn btn-sm {% if not filter_mode %}btn-primary-google{% else %}btn-secondary-google{% endif %} py-1 px-3">
+                All Reports ({{ reports.count }})
+            </a>
+            <a href="{% url 'reports_list' %}?mode=70_30" class="btn btn-sm {% if filter_mode == '70_30' %}btn-primary-google{% else %}btn-secondary-google{% endif %} py-1 px-3">
+                70-30 Mode
+            </a>
+            <a href="{% url 'reports_list' %}?mode=60_40" class="btn btn-sm {% if filter_mode == '60_40' %}btn-primary-google{% else %}btn-secondary-google{% endif %} py-1 px-3">
+                60-40 Mode
+            </a>
+            <a href="{% url 'reports_list' %}?mode=LAB" class="btn btn-sm {% if filter_mode == 'LAB' %}btn-primary-google{% else %}btn-secondary-google{% endif %} py-1 px-3">
+                Lab Mode
+            </a>
+        </div>
+    </div>
+
+    <!-- Reports Table Card -->
+    <div class="card-clean p-4 mb-4">
+        {% if reports %}
+        <div class="table-responsive">
+            <table class="table-google">
+                <thead>
+                    <tr>
+                        <th>Model</th>
+                        <th>Course Code & Name</th>
+                        <th>Academic Year</th>
+                        <th>Students</th>
+                        <th>Report Workbook</th>
+                        <th>Created Date</th>
+                        <th class="text-end">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in reports %}
+                    <tr>
+                        <td>
+                            {% if r.attainment_type == '70_30' %}
+                                <span class="badge-mode mode-7030">
+                                    <i class="fa-regular fa-file-lines"></i> 70-30
+                                </span>
+                            {% elif r.attainment_type == '60_40' %}
+                                <span class="badge-mode mode-6040">
+                                    <i class="fa-regular fa-file-lines"></i> 60-40
+                                </span>
+                            {% else %}
+                                <span class="badge-mode mode-lab">
+                                    <i class="fa-solid fa-flask"></i> LAB
+                                </span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <div class="fw-bold text-dark">{{ r.course_config.course_code }}</div>
+                            <div class="small text-muted">{{ r.course_config.course_name }}</div>
+                        </td>
+                        <td>{{ r.course_config.academic_year }}</td>
+                        <td><span class="fw-semibold">{{ r.course_config.total_students }}</span></td>
+                        <td>
+                            <span class="small font-monospace text-secondary" title="{{ r.filename }}">
+                                <i class="fa-solid fa-file-excel text-success me-1"></i>{{ r.clean_download_name|truncatechars:35 }}
+                            </span>
+                        </td>
+                        <td><span class="text-muted small">{{ r.created_at|date:"d M Y, H:i" }}</span></td>
+                        <td class="text-end">
+                            <a href="{% url 'workflow_results' r.id %}" class="btn-icon-table me-1" title="View Results & Visualizations">
+                                <i class="fa-solid fa-chart-column"></i>
+                            </a>
+                            <a href="{% url 'download_report_named' r.id r.clean_download_name %}" download="{{ r.clean_download_name }}" class="btn-icon-table" title="Download Excel (.xlsx)">
+                                <i class="fa-solid fa-download"></i>
+                            </a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="text-center py-5">
+            <div class="mb-3 text-muted" style="font-size: 2.5rem; opacity: 0.3;">
+                <i class="fa-regular fa-folder-open"></i>
+            </div>
+            <h5 class="fw-bold text-secondary mb-1">No reports found</h5>
+            <p class="text-muted small mb-3">No attainment workbooks match the selected filter criteria.</p>
+            <a href="{% url 'select_mode' %}" class="btn-primary-google">
+                <i class="fa-solid fa-plus"></i>
+                <span>Start New Analysis</span>
+            </a>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

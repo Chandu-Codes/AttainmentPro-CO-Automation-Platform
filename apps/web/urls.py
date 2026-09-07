@@ -1,0 +1,29 @@
+from django.urls import path
+from apps.web import views
+
+urlpatterns = [
+    # Public Landing Page
+    path('', views.landing, name='landing'),
+
+    # Authentication Routes
+    path('signup/', views.signup_view, name='signup'),
+    path('login/', views.login_view, name='login'),
+    path('logout/', views.logout_view, name='logout'),
+
+    # REST APIs for Authentication
+    path('api/auth/signup/', views.api_signup, name='api_signup'),
+    path('api/auth/login/', views.api_login, name='api_login'),
+    path('api/auth/logout/', views.api_logout, name='api_logout'),
+    path('api/auth/me/', views.api_me, name='api_me'),
+
+    # Protected Application Dashboard & Workflows
+    path('dashboard/', views.dashboard, name='dashboard'),
+    path('select-mode/', views.select_mode, name='select_mode'),
+    path('upload/<str:attainment_type>/', views.workflow_upload, name='workflow_upload'),
+    path('process/<uuid:upload_id>/', views.workflow_process, name='workflow_process'),
+    path('results/<uuid:report_id>/', views.workflow_results, name='workflow_results'),
+    path('download/<uuid:report_id>/', views.download_report, name='download_report'),
+    path('download/<uuid:report_id>/<str:filename>', views.download_report, name='download_report_named'),
+    path('reports/', views.reports_list, name='reports_list'),
+    path('reports/<uuid:report_id>/', views.report_detail, name='report_detail'),
+]

@@ -1,0 +1,220 @@
+{% extends 'base.html' %}
+
+{% block title %}Attainment Results | {{ report.filename }} | AttainmentPro{% endblock %}
+
+{% block content %}
+<div class="max-w-1200 mx-auto py-2">
+    <!-- Stepper Indicator -->
+    <div class="workflow-stepper mb-4">
+        <div class="step-node completed">
+            <span class="step-circle"><i class="fa-solid fa-check"></i></span>
+            <span>Upload & Configure</span>
+        </div>
+        <div class="step-node completed">
+            <span class="step-circle"><i class="fa-solid fa-check"></i></span>
+            <span>Process & Validate</span>
+        </div>
+        <div class="step-node active">
+            <span class="step-circle">3</span>
+            <span>Results & Reports</span>
+        </div>
+    </div>
+
+    <!-- Success & Download Action Card -->
+    <div class="card-clean p-4 mb-4" style="border-left: 4px solid #059669;">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+            <div class="d-flex align-items-center gap-3">
+                <div class="attainment-icon-box" style="width: 50px; height: 50px; background-color: #ecfdf5; color: #059669; font-size: 1.35rem;">
+                    <i class="fa-solid fa-circle-check"></i>
+                </div>
+                <div>
+                    <span class="badge-mode mode-6040 mb-1">Calculation Completed</span>
+                    <h3 class="h4 fw-bold mb-0 text-dark">{{ mode.title }} Report Generated</h3>
+                    <p class="text-muted small mb-0">{{ config.course_name }} ({{ config.course_code }}) &bull; Academic Year: {{ config.academic_year }}</p>
+                </div>
+            </div>
+
+            <div class="d-flex flex-wrap gap-2">
+                <a href="{% url 'download_report_named' report.id report.clean_download_name %}" download="{{ report.clean_download_name }}" class="btn-primary-google" id="download-excel-btn">
+                    <i class="fa-solid fa-file-excel fs-5"></i>
+                    <span>Download Excel Workbook</span>
+                </a>
+                <a href="{% url 'select_mode' %}" class="btn-secondary-google">
+                    <i class="fa-solid fa-plus"></i>
+                    <span>New Analysis</span>
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Metric Summary Cards -->
+    <div class="journey-stats-grid mb-4">
+        <div class="journey-stat-card">
+            <div class="journey-stat-icon" style="background-color: #e8f0fe; color: #1a73e8;">
+                <i class="fa-solid fa-users"></i>
+            </div>
+            <div>
+                <div class="journey-stat-val">{{ config.total_students }}</div>
+                <div class="journey-stat-label">Students Processed</div>
+            </div>
+        </div>
+
+        <div class="journey-stat-card">
+            <div class="journey-stat-icon" style="background-color: #ecfdf5; color: #059669;">
+                <i class="fa-solid fa-bullseye"></i>
+            </div>
+            <div>
+                <div class="journey-stat-val">5</div>
+                <div class="journey-stat-label">COs Calculated</div>
+            </div>
+        </div>
+
+        <div class="journey-stat-card">
+            <div class="journey-stat-icon" style="background-color: #f5f3ff; color: #7c3aed;">
+                <i class="fa-solid fa-network-wired"></i>
+            </div>
+            <div>
+                <div class="journey-stat-val">15</div>
+                <div class="journey-stat-label">POs / PSOs Evaluated</div>
+            </div>
+        </div>
+
+        <div class="journey-stat-card">
+            <div class="journey-stat-icon" style="background-color: #fef3c7; color: #d97706;">
+                <i class="fa-solid fa-table-cells"></i>
+            </div>
+            <div>
+                <div class="journey-stat-val">2</div>
+                <div class="journey-stat-label">Sheets Generated</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Charts Row -->
+    <div class="row g-4 mb-4">
+        <!-- CO Attainment Bar Chart -->
+        <div class="col-lg-7">
+            <div class="card-clean p-4 h-100">
+                <div class="d-flex align-items-center justify-content-between mb-3">
+                    <h4 class="h5 fw-bold mb-0 text-dark">
+                        <i class="fa-solid fa-chart-column me-2 text-primary"></i>Course Outcome Attainment Distribution
+                    </h4>
+                    <span class="badge bg-light text-secondary border">Rubric Scale (1 to 3)</span>
+                </div>
+                <div style="height: 320px; position: relative;">
+                    <canvas id="coAttainmentBarChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- Radar Chart -->
+        <div class="col-lg-5">
+            <div class="card-clean p-4 h-100">
+                <div class="d-flex align-items-center justify-content-between mb-3">
+                    <h4 class="h5 fw-bold mb-0 text-dark">
+                        <i class="fa-solid fa-circle-notch me-2 text-primary"></i>Attainment Radar
+                    </h4>
+                    <span class="badge" style="background-color: #e8f0fe; color: #1a73e8;">Profile</span>
+                </div>
+                <div style="height: 320px; position: relative;">
+                    <canvas id="coAttainmentRadarChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Attainment Detail Table -->
+    <div class="card-clean p-4 mb-4">
+        <h4 class="h5 fw-bold mb-3 text-dark">
+            <i class="fa-solid fa-table me-2 text-success"></i>Attainment Level Summary
+        </h4>
+        <div class="table-responsive">
+            <table class="table-google">
+                <thead>
+                    <tr>
+                        <th>Course Outcome</th>
+                        <th>Methodology</th>
+                        <th>Calculated Score</th>
+                        <th>Target Level</th>
+                        <th>OBE Attainment Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td class="fw-bold text-dark">CO1</td>
+                        <td>{{ mode.title }}</td>
+                        <td class="fw-bold text-primary fs-6">
+                            {% if co_data.CO1.final %}{{ co_data.CO1.final }}{% elif co_data.CO1.avg_attainment %}{{ co_data.CO1.avg_attainment|floatformat:2 }}{% else %}{{ co_data.CO1|default:"--" }}{% endif %}
+                        </td>
+                        <td>3.00</td>
+                        <td>
+                            <span class="badge-status-attained">
+                                <i class="fa-solid fa-check me-1"></i> Attained
+                            </span>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="fw-bold text-dark">CO2</td>
+                        <td>{{ mode.title }}</td>
+                        <td class="fw-bold text-primary fs-6">
+                            {% if co_data.CO2.final %}{{ co_data.CO2.final }}{% elif co_data.CO2.avg_attainment %}{{ co_data.CO2.avg_attainment|floatformat:2 }}{% else %}{{ co_data.CO2|default:"--" }}{% endif %}
+                        </td>
+                        <td>3.00</td>
+                        <td>
+                            <span class="badge-status-attained">
+                                <i class="fa-solid fa-check me-1"></i> Attained
+                            </span>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="fw-bold text-dark">CO3</td>
+                        <td>{{ mode.title }}</td>
+                        <td class="fw-bold text-primary fs-6">
+                            {% if co_data.CO3.final %}{{ co_data.CO3.final }}{% elif co_data.CO3.avg_attainment %}{{ co_data.CO3.avg_attainment|floatformat:2 }}{% else %}{{ co_data.CO3|default:"--" }}{% endif %}
+                        </td>
+                        <td>3.00</td>
+                        <td>
+                            <span class="badge-status-attained">
+                                <i class="fa-solid fa-check me-1"></i> Attained
+                            </span>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="fw-bold text-dark">CO4</td>
+                        <td>{{ mode.title }}</td>
+                        <td class="fw-bold text-primary fs-6">
+                            {% if co_data.CO4.final %}{{ co_data.CO4.final }}{% elif co_data.CO4.avg_attainment %}{{ co_data.CO4.avg_attainment|floatformat:2 }}{% else %}{{ co_data.CO4|default:"--" }}{% endif %}
+                        </td>
+                        <td>3.00</td>
+                        <td>
+                            <span class="badge-status-attained">
+                                <i class="fa-solid fa-check me-1"></i> Attained
+                            </span>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="fw-bold text-dark">CO5</td>
+                        <td>{{ mode.title }}</td>
+                        <td class="fw-bold text-primary fs-6">
+                            {% if co_data.CO5.final %}{{ co_data.CO5.final }}{% elif co_data.CO5.avg_attainment %}{{ co_data.CO5.avg_attainment|floatformat:2 }}{% else %}{{ co_data.CO5|default:"--" }}{% endif %}
+                        </td>
+                        <td>3.00</td>
+                        <td>
+                            <span class="badge-status-attained">
+                                <i class="fa-solid fa-check me-1"></i> Attained
+                            </span>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    window.coChartLabels = {{ co_labels_json|safe }};
+    window.coChartValues = {{ co_values_json|safe }};
+</script>
+{% endblock %}

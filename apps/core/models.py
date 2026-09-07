@@ -1,0 +1,165 @@
+import uuid
+from django.db import models
+
+ATTAINMENT_TYPES = (
+    ('70_30', '70-30 Attainment'),
+    ('60_40', '60-40 Attainment'),
+    ('LAB', 'Lab Attainment'),
+)
+
+def get_default_70_30_po_mapping():
+    return {
+        "CO1": {"PO-1": 2, "PO-2": 3, "PO-3": 2, "PO-4": None, "PO-5": None, "PO-6": None, "PO-7": None, "PO-8": None, "PO-9": None, "PO-10": None, "PO-11": None, "PO-12": None, "PSO-1": 2, "PSO-2": 3, "PSO-3": None},
+        "CO2": {"PO-1": 2, "PO-2": 2, "PO-3": 3, "PO-4": None, "PO-5": None, "PO-6": None, "PO-7": None, "PO-8": None, "PO-9": None, "PO-10": None, "PO-11": None, "PO-12": None, "PSO-1": 3, "PSO-2": 2, "PSO-3": None},
+        "CO3": {"PO-1": None, "PO-2": 2, "PO-3": 2, "PO-4": None, "PO-5": None, "PO-6": None, "PO-7": None, "PO-8": None, "PO-9": None, "PO-10": None, "PO-11": None, "PO-12": None, "PSO-1": None, "PSO-2": 2, "PSO-3": 1},
+        "CO4": {"PO-1": None, "PO-2": 2, "PO-3": 3, "PO-4": None, "PO-5": None, "PO-6": None, "PO-7": None, "PO-8": None, "PO-9": None, "PO-10": None, "PO-11": None, "PO-12": None, "PSO-1": 2, "PSO-2": 3, "PSO-3": None},
+        "CO5": {"PO-1": 2, "PO-2": 3, "PO-3": 3, "PO-4": None, "PO-5": None, "PO-6": None, "PO-7": None, "PO-8": None, "PO-9": None, "PO-10": None, "PO-11": None, "PO-12": None, "PSO-1": 2, "PSO-2": 3, "PSO-3": None},
+    }
+
+def get_default_60_40_po_mapping():
+    return {
+        'CO1': {'PO1': 3, 'PO2': 3, 'PO3': 3, 'PO4': 3, 'PO12': 3, 'PSO1': 1, 'PSO3': 1},
+        'CO2': {'PO1': 3, 'PO2': 3, 'PO3': 3, 'PO4': 3, 'PO12': 3, 'PSO1': 1, 'PSO3': 1},
+        'CO3': {'PO1': 3, 'PO2': 3, 'PO3': 3, 'PO4': 3, 'PO12': 3, 'PSO1': 1, 'PSO3': 1},
+        'CO4': {'PO1': 3, 'PO2': 3, 'PO3': 3, 'PO4': 3, 'PO12': 3, 'PSO1': 1, 'PSO3': 1},
+        'CO5': {'PO1': 3, 'PO2': 3, 'PO3': 3, 'PO4': 3, 'PO12': 3, 'PSO1': 1, 'PSO3': 1},
+    }
+
+def get_default_lab_po_mapping():
+    return {
+        "CO1": {"PO-1": 3.0, "PO-2": 3.0, "PO-3": 3.0, "PO-4": 3.0, "PO-5": None, "PO-6": None, "PO-7": None, "PO-8": None, "PO-9": None, "PO-10": None, "PO-11": None, "PO-12": 3.0, "PSO-1": 1.0, "PSO-2": None, "PSO-3": 1.0},
+        "CO2": {"PO-1": 3.0, "PO-2": 3.0, "PO-3": 3.0, "PO-4": 3.0, "PO-5": None, "PO-6": None, "PO-7": None, "PO-8": None, "PO-9": None, "PO-10": None, "PO-11": None, "PO-12": 3.0, "PSO-1": 1.0, "PSO-2": None, "PSO-3": 1.0},
+        "CO3": {"PO-1": 3.0, "PO-2": 3.0, "PO-3": 3.0, "PO-4": 3.0, "PO-5": None, "PO-6": None, "PO-7": None, "PO-8": None, "PO-9": None, "PO-10": None, "PO-11": None, "PO-12": 3.0, "PSO-1": 1.0, "PSO-2": None, "PSO-3": 1.0},
+        "CO4": {"PO-1": 3.0, "PO-2": 3.0, "PO-3": 3.0, "PO-4": 3.0, "PO-5": None, "PO-6": None, "PO-7": None, "PO-8": None, "PO-9": None, "PO-10": None, "PO-11": None, "PO-12": 3.0, "PSO-1": 1.0, "PSO-2": None, "PSO-3": None},
+        "CO5": {"PO-1": 3.0, "PO-2": 3.0, "PO-3": 3.0, "PO-4": 3.0, "PO-5": None, "PO-6": None, "PO-7": None, "PO-8": None, "PO-9": None, "PO-10": None, "PO-11": None, "PO-12": 3.0, "PSO-1": 1.0, "PSO-2": None, "PSO-3": 1.0},
+    }
+
+def get_default_lab_survey_inputs():
+    return {
+        "CO1": "((46/50)*3+(4/50)*2)",
+        "CO2": "((45/50)*3+(5/50)*2+(0/52)*1)",
+        "CO3": "((42/50)*3+(8/50)*2+(0/52))",
+        "CO4": "((46/50)*3+(2/50)*2+(2/50))",
+        "CO5": "((42/50)*3+(5/50)*2+(3/50))"
+    }
+
+class CourseConfig(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    attainment_type = models.CharField(max_length=20, choices=ATTAINMENT_TYPES, default='70_30')
+    course_name = models.CharField(max_length=200, default='Data Structures')
+    course_code = models.CharField(max_length=50, default='A0509')
+    academic_year = models.CharField(max_length=50, default='2021-2022')
+    regulation = models.CharField(max_length=50, default='MR20 Regulations')
+    year_semester = models.CharField(max_length=100, default='II Year & I Sem')
+    department = models.CharField(max_length=250, default='Department of Computer Science and Engineering')
+    college_name = models.CharField(max_length=250, default='MALLA REDDY ENGINEERING COLLEGE (AUTONOMOUS)')
+    college_address = models.CharField(max_length=300, default='Maisammaguda, Dhulappally (via), Kompally (PO), Secunderabad -500100')
+    faculty_name = models.CharField(max_length=200, default='', blank=True)
+    total_students = models.IntegerField(default=0)
+
+    # 60-40 specific Course End Survey formulas
+    survey_co1 = models.CharField(max_length=150, default='((48/52)*3+(4/52)*2)', blank=True)
+    survey_co2 = models.CharField(max_length=150, default='((44/52)*3+(6/52)*2+(2/52)*1)', blank=True)
+    survey_co3 = models.CharField(max_length=150, default='((40/52)*3+(8/52)*2+(4/52))', blank=True)
+    survey_co4 = models.CharField(max_length=150, default='((46/52)*3+(4/52)*2+(2/52))', blank=True)
+    survey_co5 = models.CharField(max_length=150, default='((42/52)*3+(7/52)*2+(3/52))', blank=True)
+
+    # Lab specific metadata
+    year_admitted = models.CharField(max_length=50, default='2025  -  2026', blank=True)
+    class_name = models.CharField(max_length=100, default='III YEAR /V SEM', blank=True)
+    survey_inputs = models.JSONField(default=get_default_lab_survey_inputs, blank=True)
+
+    # Dynamic CO-PO/PSO mapping
+    co_po_mapping = models.JSONField(default=dict, blank=True)
+
+    @property
+    def po_mapping(self):
+        return self.co_po_mapping
+
+    @po_mapping.setter
+    def po_mapping(self, val):
+        self.co_po_mapping = val
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def save(self, *args, **kwargs):
+        if not self.co_po_mapping:
+            if self.attainment_type == '70_30':
+                self.co_po_mapping = get_default_70_30_po_mapping()
+            elif self.attainment_type == '60_40':
+                self.co_po_mapping = get_default_60_40_po_mapping()
+            elif self.attainment_type == 'LAB':
+                self.co_po_mapping = get_default_lab_po_mapping()
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"[{self.get_attainment_type_display()}] {self.course_code} - {self.course_name} ({self.academic_year})"
+
+
+class UploadedFile(models.Model):
+    STATUS_CHOICES = (
+        ('uploaded', 'Uploaded'),
+        ('processing', 'Processing'),
+        ('completed', 'Completed'),
+        ('failed', 'Failed'),
+    )
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    attainment_type = models.CharField(max_length=20, choices=ATTAINMENT_TYPES, default='70_30')
+    file = models.FileField(upload_to='uploads/')
+    original_filename = models.CharField(max_length=255)
+    course_config = models.ForeignKey(CourseConfig, on_delete=models.CASCADE, related_name='uploads')
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='uploaded')
+    student_count = models.IntegerField(default=0)
+    error_message = models.TextField(blank=True, default='')
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.original_filename} [{self.get_attainment_type_display()}] - {self.status}"
+
+
+def sanitize_filename(name: str) -> str:
+    """Sanitize a string to be safely used as a filename across Windows/Linux/macOS."""
+    if not name:
+        return ""
+    cleaned = str(name).strip()
+    if cleaned.lower().endswith('.xlsx'):
+        cleaned = cleaned[:-5]
+    elif cleaned.lower().endswith('.xls'):
+        cleaned = cleaned[:-4]
+    # Replace illegal filename characters: \ / : * ? " < > | ;
+    import re
+    cleaned = re.sub(r'[\\/*?:"<>|;]', ' ', cleaned)
+    cleaned = re.sub(r'[\r\n\t]+', ' ', cleaned)
+    cleaned = re.sub(r'\s+', ' ', cleaned).strip('. ')
+    return cleaned
+
+
+class GeneratedReport(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    attainment_type = models.CharField(max_length=20, choices=ATTAINMENT_TYPES, default='70_30')
+    uploaded_file = models.OneToOneField(UploadedFile, on_delete=models.CASCADE, related_name='report')
+    course_config = models.ForeignKey(CourseConfig, on_delete=models.CASCADE, related_name='reports')
+    file = models.FileField(upload_to='reports/')
+    filename = models.CharField(max_length=255)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    # Metrics snapshot
+    co_attainments = models.JSONField(default=dict, blank=True)
+    po_attainments = models.JSONField(default=dict, blank=True)
+
+    @property
+    def clean_download_name(self):
+        config = self.course_config
+        subject = ""
+        if config and config.course_name:
+            subject = sanitize_filename(config.course_name)
+        if not subject and config and config.course_code:
+            subject = sanitize_filename(config.course_code)
+        if not subject:
+            subject = "CO_PO_Attainment"
+        return f"{subject}.xlsx"
+
+    def __str__(self):
+        return f"Report: {self.filename} ({self.created_at.strftime('%Y-%m-%d %H:%M')})"
