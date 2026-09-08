@@ -18,6 +18,8 @@ __pycache__/
 # Django media generated files & temporary uploads
 media/reports/*.xlsx
 media/uploads/*.xlsx
+*.xlsx
+apps/**/*.xlsx
 !media/uploads/test_input_70_30.xlsx
 !media/uploads/test_input_60_40.xlsx
 !media/uploads/test_input_lab.xlsx

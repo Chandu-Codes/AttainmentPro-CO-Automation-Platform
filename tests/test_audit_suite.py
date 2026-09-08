@@ -159,9 +159,9 @@ class AttainmentModesMathematicalAuditTests(TestCase):
         ws1 = wb['1']
 
         # Row 14: Student 1 (all zeros) -> TS should be based on 0, AW should be 1
-        # Col AN = TS, AO = AW
-        self.assertEqual(ws1['AN14'].value, "=ROUND((AL14/20)*30+(AM14/14)*70,0)")
-        self.assertEqual(ws1['AO14'].value, "=IF((AN14>=60),3,IF(AND(AN14<60,AN14>=50),2,IF(AN14<50,1)))")
+        # Col AP = TS, AQ = AW
+        self.assertEqual(ws1['AP14'].value, "=ROUND((AN14/20)*30+(AO14/14)*70,0)")
+        self.assertEqual(ws1['AQ14'].value, "=IF((AP14>=60),3,IF(AND(AP14<60,AP14>=50),2,IF(AP14<50,1)))")
 
         # Verify student 1 question distribution in Python: MUST BE ALL ZEROS, NOT INHERITED
         from apps.mode_70_30.calc_engine import distribute_mid1, distribute_mid2, distribute_see

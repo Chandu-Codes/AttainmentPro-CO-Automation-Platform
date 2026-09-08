@@ -2,6 +2,8 @@ import openpyxl
 from openpyxl.styles import Font, Alignment, Border, Side, PatternFill
 from openpyxl.chart import BarChart, Reference, Series
 from openpyxl.utils import get_column_letter
+import apps.core.excel_utils
+from apps.mode_lab.calc_engine import safe_eval_survey
 
 def get_thin_border():
     thin = Side(border_style="thin", color="000000")
@@ -29,6 +31,8 @@ def write_output_excel(students, config, output_path):
     
     # Set Grid lines to True
     ws1.views.sheetView[0].showGridLines = True
+    ws1._formula_values = {}
+    cache1 = ws1._formula_values
     
     # 1. Page Merges & Banners
     ws1.merge_cells("A1:S1")
@@ -110,6 +114,8 @@ def write_output_excel(students, config, output_path):
         
     # 4. Populate Student Data starting from Row 9
     N = len(students)
+    student_tot_marks = []
+    student_levels = []
     for idx, s in enumerate(students):
         r = 9 + idx
         ws1.cell(row=r, column=1, value=float(idx+1)) # Sl. No.
@@ -143,6 +149,29 @@ def write_output_excel(students, config, output_path):
         # Col R/S (CO 5 Marks/Level)
         ws1.cell(row=r, column=18, value=f"=ROUND((E{r}+F{r}+G{r}+H{r}+I{r}),0)")
         ws1.cell(row=r, column=19, value=f"=IF((R{r}>=80),3,IF(AND(R{r}<80,R{r}>=60),2,IF(R{r}<60,1)))")
+
+        # Formula caching for Protected View
+        div4 = round(s['int_40'] / 4.0, 0)
+        cache1[f"E{r}"] = div4
+        cache1[f"F{r}"] = div4
+        cache1[f"G{r}"] = div4
+        cache1[f"H{r}"] = div4
+
+        tot_mark = round(div4 * 4 + s['end_sem_60'], 0)
+        lvl = 3 if tot_mark >= 80 else (2 if tot_mark >= 60 else 1)
+        student_tot_marks.append(tot_mark)
+        student_levels.append(lvl)
+
+        cache1[f"J{r}"] = tot_mark
+        cache1[f"K{r}"] = lvl
+        cache1[f"L{r}"] = tot_mark
+        cache1[f"M{r}"] = lvl
+        cache1[f"N{r}"] = tot_mark
+        cache1[f"O{r}"] = lvl
+        cache1[f"P{r}"] = tot_mark
+        cache1[f"Q{r}"] = lvl
+        cache1[f"R{r}"] = tot_mark
+        cache1[f"S{r}"] = lvl
         
         # Stylize student rows
         for c in range(1, 20):
@@ -166,6 +195,13 @@ def write_output_excel(students, config, output_path):
         cell.font = Font(name="Times New Roman", size=10, bold=True)
         cell.alignment = Alignment(horizontal="center", vertical="center")
         cell.border = get_thin_border()
+
+    avg_marks = (sum(student_tot_marks) / N) if N > 0 else 0.0
+    avg_levels = (sum(student_levels) / N) if N > 0 else 0.0
+    for col_let in ["J", "L", "N", "P", "R"]:
+        cache1[f"{col_let}{r_direct}"] = avg_marks
+    for col_let in ["K", "M", "O", "Q", "S"]:
+        cache1[f"{col_let}{r_direct}"] = avg_levels
         
     r_empty3 = 12 + N
     r_empty4 = 13 + N
@@ -180,12 +216,24 @@ def write_output_excel(students, config, output_path):
     survey_lbl.alignment = Alignment(horizontal="center", vertical="center")
     
     # Write survey formulas from DB configuration to columns K, M, O, Q, S
-    survey_data = config.survey_inputs
+    survey_data = config.survey_inputs or {}
     ws1.cell(row=r_survey, column=11, value=f"={survey_data.get('CO1', '0')}")
     ws1.cell(row=r_survey, column=13, value=f"={survey_data.get('CO2', '0')}")
     ws1.cell(row=r_survey, column=15, value=f"={survey_data.get('CO3', '0')}")
     ws1.cell(row=r_survey, column=17, value=f"={survey_data.get('CO4', '0')}")
     ws1.cell(row=r_survey, column=19, value=f"={survey_data.get('CO5', '0')}")
+
+    s_co1 = safe_eval_survey(survey_data.get('CO1', '0'))
+    s_co2 = safe_eval_survey(survey_data.get('CO2', '0'))
+    s_co3 = safe_eval_survey(survey_data.get('CO3', '0'))
+    s_co4 = safe_eval_survey(survey_data.get('CO4', '0'))
+    s_co5 = safe_eval_survey(survey_data.get('CO5', '0'))
+
+    cache1[f"K{r_survey}"] = s_co1
+    cache1[f"M{r_survey}"] = s_co2
+    cache1[f"O{r_survey}"] = s_co3
+    cache1[f"Q{r_survey}"] = s_co4
+    cache1[f"S{r_survey}"] = s_co5
     
     # Style survey row elements
     for c in [11, 13, 15, 17, 19]:
@@ -209,6 +257,19 @@ def write_output_excel(students, config, output_path):
     ws1.cell(row=r_attain, column=15, value=f"=0.8*O{r_direct}+0.2*O{r_survey}")
     ws1.cell(row=r_attain, column=17, value=f"=0.8*Q{r_direct}+0.2*Q{r_survey}")
     ws1.cell(row=r_attain, column=19, value=f"=0.8*S{r_direct}+0.2*S{r_survey}")
+
+    final_co1 = 0.8 * avg_levels + 0.2 * s_co1
+    final_co2 = 0.8 * avg_levels + 0.2 * s_co2
+    final_co3 = 0.8 * avg_levels + 0.2 * s_co3
+    final_co4 = 0.8 * avg_levels + 0.2 * s_co4
+    final_co5 = 0.8 * avg_levels + 0.2 * s_co5
+    final_cos = [final_co1, final_co2, final_co3, final_co4, final_co5]
+
+    cache1[f"K{r_attain}"] = final_co1
+    cache1[f"M{r_attain}"] = final_co2
+    cache1[f"O{r_attain}"] = final_co3
+    cache1[f"Q{r_attain}"] = final_co4
+    cache1[f"S{r_attain}"] = final_co5
     
     for c in [11, 13, 15, 17, 19]:
         cell = ws1.cell(row=r_attain, column=c)
@@ -233,6 +294,13 @@ def write_output_excel(students, config, output_path):
     # ----------------------------------------------------
     ws2 = wb.create_sheet(title="Assessment Table & Graph")
     ws2.views.sheetView[0].showGridLines = True
+    ws2._formula_values = {}
+    cache2 = ws2._formula_values
+    cache2["E4"] = config.academic_year or ""
+    cache2["L4"] = config.faculty_name or ""
+    cache2["E5"] = config.course_code or ""
+    cache2["L5"] = config.course_name or ""
+    cache2["E6"] = float(N)
     
     # Banners rows 1 to 3
     ws2.merge_cells("A1:S1")
@@ -324,6 +392,13 @@ def write_output_excel(students, config, output_path):
         ("CO 5", "R")
     ]
     
+    c3 = sum(1 for m in student_tot_marks if m >= 80)
+    c2 = sum(1 for m in student_tot_marks if 60 <= m < 80)
+    c1 = sum(1 for m in student_tot_marks if m < 60)
+    p3 = (c3 / N) * 100.0 if N > 0 else 0.0
+    p2 = (c2 / N) * 100.0 if N > 0 else 0.0
+    p1 = (c1 / N) * 100.0 if N > 0 else 0.0
+
     for idx, (co_lbl, col_let) in enumerate(co_mappings):
         r = 11 + idx
         ws2.merge_cells(start_row=r, start_column=3, end_row=r, end_column=5)
@@ -343,6 +418,14 @@ def write_output_excel(students, config, output_path):
         ws2.cell(row=r, column=10, value=f"=COUNTIF('1'!{col_let}9:{col_let}{8+N}, \"<60\")")
         # % Level 1
         ws2.cell(row=r, column=11, value=f"=(J{r}/E6)*100")
+
+        # Cache level counts and percentages
+        cache2[f"F{r}"] = c3
+        cache2[f"G{r}"] = p3
+        cache2[f"H{r}"] = c2
+        cache2[f"I{r}"] = p2
+        cache2[f"J{r}"] = c1
+        cache2[f"K{r}"] = p1
         
         # Style rows 11 to 15
         for c in range(3, 12):
@@ -405,7 +488,7 @@ def write_output_excel(students, config, output_path):
     ws2["A34"] = f"{config.course_name} ({config.course_code})"
     
     # Weights mappings
-    weights_dict = config.co_po_mapping
+    weights_dict = config.co_po_mapping or {}
     co_list = ["CO1", "CO2", "CO3", "CO4", "CO5"]
     
     for idx, co_key in enumerate(co_list):
@@ -417,6 +500,7 @@ def write_output_excel(students, config, output_path):
         # K (CO1), M (CO2), O (CO3), Q (CO4), S (CO5)
         sheet1_col = ["K", "M", "O", "Q", "S"][idx]
         ws2.cell(row=r, column=3, value=f"='1'!{sheet1_col}{r_attain}")
+        cache2[f"C{r}"] = final_cos[idx]
         
         # Write PO weights
         row_weights = weights_dict.get(co_key, {})
@@ -446,6 +530,22 @@ def write_output_excel(students, config, output_path):
         cell.font = Font(name="Times New Roman", size=10, bold=True)
         cell.alignment = Alignment(horizontal="center", vertical="center")
         cell.border = get_medium_border_row()
+
+        ph = po_headers[c_idx - 4]
+        numerator = 0.0
+        denominator = 0.0
+        for idx, co_key in enumerate(co_list):
+            row_map = weights_dict.get(co_key, {})
+            w_val = row_map.get(ph, None)
+            if w_val is not None and str(w_val).strip() != "" and str(w_val).lower() != "none":
+                try:
+                    w = float(w_val)
+                    numerator += final_cos[idx] * w
+                    denominator += w
+                except (ValueError, TypeError):
+                    pass
+        po_att = (numerator / denominator) if denominator > 0 else 0.0
+        cache2[f"{col_let}39"] = po_att
         
     # Row 42 (Signatures)
     ws2.cell(row=42, column=2, value="Coordinator").font = Font(name="Times New Roman", size=11, bold=True)

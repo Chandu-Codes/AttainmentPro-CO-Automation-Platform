@@ -5,6 +5,7 @@ from apps.core.models import CourseConfig, UploadedFile, GeneratedReport, saniti
 from .excel_reader import parse_input_book
 from .excel_writer import write_excel_report
 from .calc_engine import distribute_mid1, distribute_mid2, distribute_see
+from .validator import validate_70_30_integrity
 
 logger = logging.getLogger(__name__)
 
@@ -26,7 +27,12 @@ def calculate_attainment_stats(students, config, exact_match=True):
             m2 = s["mid2_q_wise"]
             see = s["see_q_wise"]
             
-            # Map question scores to Course Outcomes
+            # Map question scores to Course Outcomes:
+            # CO1: MID I Q1(8), Q4(5), Q5(5), Q9(2) = 20 | SEE Q1 = 14
+            # CO2: MID I Q2(8), Q6(5), Q7(5), Q10(2) = 20 | SEE Q2 = 14
+            # CO3: MID I Q3(4), Q8(5), Q11(1) + MID II Q1(4), Q4(5), Q9(1) = 20 | SEE Q3 = 14
+            # CO4: MID II Q2(8), Q5(5), Q6(5), Q10(2) = 20 | SEE Q4 = 14
+            # CO5: MID II Q3(8), Q7(5), Q8(5), Q11(2) = 20 | SEE Q5 = 14
             if co_idx == 1:
                 mid_score = m1[0] + m1[3] + m1[4] + m1[8]
                 see_score = see[0]
@@ -44,9 +50,9 @@ def calculate_attainment_stats(students, config, exact_match=True):
                 see_score = see[4]
 
             # Total scaled score: Round((MID/20)*30 + (SEE/14)*70, 0)
-            ts = int(round((mid_score / 20.0) * 30.0 + (see_score / 14.0) * 70.0))
+            ts = int(round((mid_score / 20.0) * 30.0 + (see_score / 14.0) * 70.0 + 1e-9))
             
-            # Attainment Level
+            # Attainment Level: >=60 -> Level 3; >=50 and <60 -> Level 2; <50 -> Level 1
             if ts >= 60:
                 aw = 3
             elif ts >= 50:
@@ -105,7 +111,7 @@ def generate_70_30_report(config_id, uploaded_file_id, exact_match=True):
     Central pipeline orchestrator for 70-30 mode:
     1. Loads CourseConfig and UploadedFile from DB.
     2. Parses input excel file via excel_reader.
-    3. Runs math engine to distribute scores.
+    3. Preserves original question marks or distributes scores if summary-only.
     4. Runs python attainment statistics calculator.
     5. Saves output Excel via excel_writer.
     6. Saves metrics to Django database GeneratedReport.
@@ -118,26 +124,67 @@ def generate_70_30_report(config_id, uploaded_file_id, exact_match=True):
     parsed_data = parse_input_book(input_path)
     students = parsed_data["students"]
     
-    # Update student strength in CourseConfig
+    # Synchronize metadata from input Excel if available
+    meta = parsed_data.get("metadata", {})
+    update_fields = ['total_students']
     config.total_students = parsed_data["student_strength"]
-    config.save(update_fields=['total_students'])
+    
+    if meta.get("course_name"):
+        config.course_name = meta["course_name"]
+        update_fields.append("course_name")
+    if meta.get("course_code"):
+        config.course_code = meta["course_code"]
+        update_fields.append("course_code")
+    if meta.get("academic_year"):
+        config.academic_year = meta["academic_year"]
+        update_fields.append("academic_year")
+    if meta.get("year_semester"):
+        config.year_semester = meta["year_semester"]
+        update_fields.append("year_semester")
+    if meta.get("faculty_name"):
+        config.faculty_name = meta["faculty_name"]
+        update_fields.append("faculty_name")
+    if meta.get("college_name"):
+        config.college_name = meta["college_name"]
+        update_fields.append("college_name")
+    if meta.get("department"):
+        config.department = meta["department"]
+        update_fields.append("department")
+    if meta.get("regulation"):
+        config.regulation = meta["regulation"]
+        update_fields.append("regulation")
+        
+    config.save(update_fields=list(set(update_fields)))
     
     up_file.student_count = len(students)
     up_file.save(update_fields=['student_count'])
     
-    # 2. Mathematical Distribution
-    prev_mid1_dist = None
-    prev_mid2_dist = None
-    for s in students:
-        s["mid1_q_wise"] = distribute_mid1(s["mid1"], prev_dist=prev_mid1_dist, exact_match=exact_match)
-        s["mid2_q_wise"] = distribute_mid2(s["mid2"], prev_dist=prev_mid2_dist, exact_match=exact_match)
-        s["see_q_wise"] = distribute_see(s["see"], prev_dist=None, exact_match=exact_match)
-        
-        prev_mid1_dist = s["mid1_q_wise"]
-        prev_mid2_dist = s["mid2_q_wise"]
+    # 2. Preserve Extracted Question Marks or Fallback to Mathematical Distribution
+    has_qs = parsed_data.get("has_question_marks", False)
+    if not has_qs:
+        prev_mid1_dist = None
+        prev_mid2_dist = None
+        for s in students:
+            if s.get("mid1_q_wise") is None:
+                s["mid1_q_wise"] = distribute_mid1(s["mid1"], prev_dist=prev_mid1_dist, exact_match=exact_match)
+            if s.get("mid2_q_wise") is None:
+                s["mid2_q_wise"] = distribute_mid2(s["mid2"], prev_dist=prev_mid2_dist, exact_match=exact_match)
+            if s.get("see_q_wise") is None:
+                s["see_q_wise"] = distribute_see(s["see"], prev_dist=None, exact_match=exact_match)
+            
+            prev_mid1_dist = s["mid1_q_wise"]
+            prev_mid2_dist = s["mid2_q_wise"]
+
+    # Log any reconciliation audit items
+    audit_logs = parsed_data.get("audit_logs", [])
+    for log_item in audit_logs:
+        logger.warning("Audit Log: %s", log_item.get("message"))
         
     # 3. Calculate metrics for Django dashboard
     co_attainments, po_attainments = calculate_attainment_stats(students, config, exact_match=exact_match)
+    
+    # 3b. Automated Validation Integrity Pre-Flight Check
+    validate_70_30_integrity(students, config, co_stats=co_attainments, po_stats=po_attainments, has_question_marks=has_qs)
     
     # 4. Generate report workbook file
     subject_label = sanitize_filename(config.course_name) or sanitize_filename(config.course_code) or "Subject"

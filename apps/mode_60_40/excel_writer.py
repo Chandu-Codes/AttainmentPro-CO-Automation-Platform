@@ -1,5 +1,6 @@
 """Excel report generator - creates the output workbook matching institutional format."""
 from openpyxl.styles import Alignment, Border, Font, Side
+import apps.core.excel_utils
 
 # Shared style constants
 THIN = Side(style='thin')

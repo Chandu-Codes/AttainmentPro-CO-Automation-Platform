@@ -23,62 +23,7 @@ from .excel_writer import (
     build_sheet1_headers,
 )
 
-# Patch openpyxl cell writer so that formula cells retain their pre-calculated values
-# in the XML <v> tag, making all data visible in Excel Protected View without enabling editing.
-_orig_write_cell = _openpyxl_writer.write_cell
-_g = _orig_write_cell.__globals__
-_set_attributes = _g['_set_attributes']
-_whitespace = _g['whitespace']
-_ArrayFormula = _g['ArrayFormula']
-_DataTableFormula = _g['DataTableFormula']
-_CellRichText = _g['CellRichText']
-
-
-def _cached_write_cell(xf, worksheet, cell, styled=None):
-    value, attributes = _set_attributes(cell, styled)
-    el = Element('c', attributes)
-    if value is None or value == '':
-        xf.write(el)
-        return
-
-    if cell.data_type == 'f':
-        attrib = {}
-        if isinstance(value, _ArrayFormula):
-            attrib = dict(value)
-            value = value.text
-        elif isinstance(value, _DataTableFormula):
-            attrib = dict(value)
-            value = None
-
-        formula = SubElement(el, 'f', attrib)
-        if value is not None and not attrib.get('t') == 'dataTable':
-            formula.text = value[1:]
-            formula_cache = getattr(worksheet, '_formula_values', {})
-            value = formula_cache.get(cell.coordinate, None)
-
-        if isinstance(value, str):
-            el.set('t', 'str')
-
-    if cell.data_type == 's':
-        if isinstance(value, _CellRichText):
-            el.append(value.to_tree())
-        else:
-            inline_string = Element('is')
-            text = Element('t')
-            text.text = value
-            _whitespace(text)
-            inline_string.append(text)
-            el.append(inline_string)
-    else:
-        cell_content = SubElement(el, 'v')
-        if value is not None:
-            cell_content.text = safe_string(value)
-
-    xf.write(el)
-
-
-_openpyxl_writer.write_cell = _cached_write_cell
-_openpyxl_writer.etree_write_cell = _cached_write_cell
+import apps.core.excel_utils
 
 
 def _write_student_row(ws, r, student, co_vals=None):
@@ -218,6 +163,12 @@ def _write_student_row(ws, r, student, co_vals=None):
     if cache is not None:
         cache[f'F{r}'] = co_vals['avg_mids']
         cache[f'H{r}'] = co_vals['total_internal']
+        mid1_q_wise = student.get('mid1_q_wise')
+        mid2_q_wise = student.get('mid2_q_wise')
+        see_q_wise = student.get('see_q_wise')
+        cache[f'U{r}'] = sum(mid1_q_wise) if mid1_q_wise else student.get('mid1', 0)
+        cache[f'AG{r}'] = sum(mid2_q_wise) if mid2_q_wise else student.get('mid2', 0)
+        cache[f'AR{r}'] = sum(see_q_wise) if see_q_wise else student.get('see', 0)
         for i, col_l in enumerate(['AS', 'AT', 'AU', 'AV', 'AW']):
             cache[f'{col_l}{r}'] = co_vals['ppt_dist'][i]
 
@@ -342,18 +293,18 @@ def _build_sheet2(wb, ws1_name, config, first_data_row, last_data_row, att_row, 
     ws['N4'].font = FONT_CELL
 
     # Cache metadata formulas
-    cache['D4'] = config.academic_year
-    cache['N4'] = reg
+    cache['D4'] = config.academic_year or ""
+    cache['N4'] = reg or ""
 
     _merge_and_set(ws, 'B5:C5', 'Course code:', FONT_SUB, LEFT)
     ws['D5'] = f"='{ws1_name}'!C6"
     ws['D5'].font = FONT_CELL
-    cache['D5'] = config.course_code
+    cache['D5'] = config.course_code or ""
 
     _merge_and_set(ws, 'J5:M5', 'Name of the Course :', FONT_SUB, LEFT)
     ws['N5'] = f"='{ws1_name}'!C5"
     ws['N5'].font = FONT_CELL
-    cache['N5'] = config.course_name
+    cache['N5'] = config.course_name or ""
 
     _merge_and_set(ws, 'B6:C6', 'Student Strength:', FONT_SUB, LEFT)
     ws['D6'] = f"='{ws1_name}'!I5"
@@ -394,12 +345,24 @@ def _build_sheet2(wb, ws1_name, config, first_data_row, last_data_row, att_row, 
 
         if summary:
             co_key = f'co{i+1}'
-            cache[f'C{r}'] = summary.get(f'{co_key}_l1_count', 0)
-            cache[f'E{r}'] = summary.get(f'{co_key}_l1_pct', 0)
-            cache[f'G{r}'] = summary.get(f'{co_key}_l2_count', 0)
-            cache[f'I{r}'] = summary.get(f'{co_key}_l2_pct', 0)
-            cache[f'K{r}'] = summary.get(f'{co_key}_l3_count', 0)
-            cache[f'M{r}'] = summary.get(f'{co_key}_l3_pct', 0)
+            l1_c = summary.get(f'{co_key}_l1_count', 0)
+            l1_p = summary.get(f'{co_key}_l1_pct', 0)
+            l2_c = summary.get(f'{co_key}_l2_count', 0)
+            l2_p = summary.get(f'{co_key}_l2_pct', 0)
+            l3_c = summary.get(f'{co_key}_l3_count', 0)
+            l3_p = summary.get(f'{co_key}_l3_pct', 0)
+            cache[f'C{r}'] = l1_c
+            cache[f'D{r}'] = l1_c
+            cache[f'E{r}'] = l1_p
+            cache[f'F{r}'] = l1_p
+            cache[f'G{r}'] = l2_c
+            cache[f'H{r}'] = l2_c
+            cache[f'I{r}'] = l2_p
+            cache[f'J{r}'] = l2_p
+            cache[f'K{r}'] = l3_c
+            cache[f'L{r}'] = l3_c
+            cache[f'M{r}'] = l3_p
+            cache[f'N{r}'] = l3_p
 
     _apply_border_range(ws, 8, 15, 1, 14)
 
