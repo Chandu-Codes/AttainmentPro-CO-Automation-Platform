@@ -21,7 +21,7 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
 
     <!-- AttainmentPro Design System -->
-    <link rel="stylesheet" href="{% static 'css/style.css' %}">
+    <link rel="stylesheet" href="{% static 'css/style.css' %}?v=1.2">
 
     {% block extra_head %}{% endblock %}
 </head>
@@ -69,6 +69,12 @@
                 </a>
             </li>
             <li>
+                <a href="{% url 'workflow_upload' '50_50' %}" class="sidebar-link {% if request.resolver_match.url_name == 'workflow_upload' and request.resolver_match.kwargs.attainment_type == '50_50' %}active{% endif %}">
+                    <i class="fa-solid fa-graduation-cap"></i>
+                    <span>50-50 (MR25 Autonomous)</span>
+                </a>
+            </li>
+            <li>
                 <a href="{% url 'workflow_upload' 'LAB' %}" class="sidebar-link {% if request.resolver_match.url_name == 'workflow_upload' and request.resolver_match.kwargs.attainment_type == 'LAB' %}active{% endif %}">
                     <i class="fa-solid fa-flask"></i>
                     <span>Lab Attainment</span>
@@ -87,18 +93,26 @@
                 </a>
             </li>
             <li>
-                <a href="#settingsModal" data-bs-toggle="modal" class="sidebar-link">
+                <a href="#bloomsModal" data-bs-toggle="modal" data-bs-target="#bloomsModal" class="sidebar-link">
+                    <i class="fa-solid fa-brain"></i>
+                    <span>AI Bloom's Classifier</span>
+                </a>
+            </li>
+            <li>
+                <a href="#settingsModal" data-bs-toggle="modal" data-bs-target="#settingsModal" class="sidebar-link">
                     <i class="fa-solid fa-gear"></i>
                     <span>Settings</span>
                 </a>
             </li>
             <li>
-                <a href="#guideModal" data-bs-toggle="modal" class="sidebar-link">
+                <a href="#guideModal" data-bs-toggle="modal" data-bs-target="#guideModal" class="sidebar-link">
                     <i class="fa-regular fa-circle-question"></i>
                     <span>Help & Guide</span>
                 </a>
             </li>
+
         </ul>
+
 
         <!-- Nelson Mandela Inspirational Quote Card at Bottom -->
         <div class="sidebar-quote-card">
@@ -211,10 +225,11 @@
             <div class="modal-body">
                 <div class="mb-4">
                     <h6 class="fw-bold text-primary mb-1">1. Attainment Methodologies</h6>
-                    <p class="text-muted small">Choose between three automated OBE calculation engines:</p>
+                    <p class="text-muted small">Choose between automated OBE calculation engines:</p>
                     <ul class="small text-muted ps-3">
                         <li><strong>70-30 Theory:</strong> 70% Semester End Exam (SEE) + 30% Continuous Internal Evaluation (CIE).</li>
                         <li><strong>60-40 Theory + Survey:</strong> 60% SEE + 40% CIE, fused with 80:20 Direct & Indirect Course End Survey attainments.</li>
+                        <li><strong>50-50 Theory (MR25):</strong> 50 Marks CIE (MID I/II + PPT) + 50 Marks SEE Part A with automatic outcome scaling.</li>
                         <li><strong>Lab Attainment:</strong> Practical rubrics across 4 Internal components (Viva, Day-to-Day, Internal Exam, Project) and External Lab Exam.</li>
                     </ul>
                 </div>
@@ -267,8 +282,143 @@
     </div>
 </div>
 
+<!-- Modal: AI Bloom's Taxonomy Question Classifier -->
+<div class="modal fade" id="bloomsModal" tabindex="-1" aria-labelledby="bloomsModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold" id="bloomsModalLabel">
+                    <i class="fa-solid fa-brain text-primary me-2"></i>AI Bloom's Taxonomy & CO Classifier
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p class="text-muted small mb-3">
+                    Paste any examination or assignment question to automatically identify its cognitive verb, Bloom's Revised Taxonomy Level (L1–L6), complexity, and recommended Course Outcome.
+                </p>
+                <div class="mb-3">
+                    <label class="form-label fw-bold small text-dark">Question Statement / Prompt:</label>
+                    <textarea id="bloomsInputText" class="form-control" rows="3" placeholder="e.g. Design a balanced binary search tree (AVL) insertion algorithm and analyze its worst-case time complexity."></textarea>
+                </div>
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-sm btn-outline-secondary" onclick="document.getElementById('bloomsInputText').value='Define an operational amplifier and list its ideal characteristics.'">Example 1 (L1)</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" onclick="document.getElementById('bloomsInputText').value='Compare and contrast BFS and DFS graph search algorithms.'">Example 2 (L4)</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" onclick="document.getElementById('bloomsInputText').value='Design and implement a solar PV grid synchronization controller.'">Example 3 (L6)</button>
+                    </div>
+                    <button type="button" id="btnAnalyzeBlooms" class="btn btn-primary-google btn-sm">
+                        <i class="fa-solid fa-wand-magic-sparkles me-1"></i> Classify Question
+                    </button>
+                </div>
+
+                <!-- Result Card -->
+                <div id="bloomsResultBox" class="p-3 rounded-3 border bg-light d-none">
+                    <div class="d-flex align-items-center justify-content-between mb-2">
+                        <span class="fw-bold text-dark" id="bloomsLevelName">Level</span>
+                        <span class="badge" id="bloomsBadge" style="font-size: 0.8rem;">L1</span>
+                    </div>
+                    <div class="row g-2 text-center small mb-2">
+                        <div class="col-4">
+                            <div class="p-2 rounded bg-white border">
+                                <span class="text-muted d-block" style="font-size: 0.72rem;">Cognitive Demand</span>
+                                <strong id="bloomsComplexity" class="text-dark">-</strong>
+                            </div>
+                        </div>
+                        <div class="col-4">
+                            <div class="p-2 rounded bg-white border">
+                                <span class="text-muted d-block" style="font-size: 0.72rem;">Suggested CO</span>
+                                <strong id="bloomsSuggestedCO" class="text-primary">-</strong>
+                            </div>
+                        </div>
+                        <div class="col-4">
+                            <div class="p-2 rounded bg-white border">
+                                <span class="text-muted d-block" style="font-size: 0.72rem;">Action Verbs</span>
+                                <strong id="bloomsVerbs" class="text-secondary">-</strong>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary-google" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- Bootstrap 5 JS Bundle -->
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" crossorigin="anonymous"></script>
+
+<script>
+    document.addEventListener('DOMContentLoaded', () => {
+        const btnAnalyzeBlooms = document.getElementById('btnAnalyzeBlooms');
+        const bloomsInput = document.getElementById('bloomsInputText');
+        const bloomsResultBox = document.getElementById('bloomsResultBox');
+
+        function getCsrfToken() {
+            const cookieValue = document.cookie.split('; ').find(row => row.startsWith('csrftoken='));
+            if (cookieValue) return cookieValue.split('=')[1];
+            const inputToken = document.querySelector('[name=csrfmiddlewaretoken]');
+            if (inputToken) return inputToken.value;
+            return '{{ csrf_token }}';
+        }
+
+        if (btnAnalyzeBlooms && bloomsInput) {
+            btnAnalyzeBlooms.addEventListener('click', () => {
+                const questionText = bloomsInput.value.trim();
+                if (!questionText) {
+                    alert('Please enter a question prompt.');
+                    return;
+                }
+
+                btnAnalyzeBlooms.disabled = true;
+                btnAnalyzeBlooms.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i> Analyzing...';
+
+                fetch('/api/ai/classify-question/', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': getCsrfToken()
+                    },
+                    body: JSON.stringify({ question: questionText })
+                })
+                .then(res => {
+                    if (!res.ok) {
+                        throw new Error(`Server returned ${res.status}`);
+                    }
+                    return res.json();
+                })
+                .then(data => {
+                    if (data.status === 'success') {
+                        const cl = data.classification;
+                        bloomsResultBox.classList.remove('d-none');
+                        document.getElementById('bloomsLevelName').innerText = `${cl.level} - ${cl.level_name}`;
+                        
+                        const badge = document.getElementById('bloomsBadge');
+                        badge.innerText = cl.level;
+                        badge.style.backgroundColor = `${cl.color}25`;
+                        badge.style.color = cl.color;
+                        badge.style.border = `1px solid ${cl.color}`;
+
+                        document.getElementById('bloomsComplexity').innerText = cl.complexity;
+                        document.getElementById('bloomsSuggestedCO').innerText = cl.recommended_co;
+                        document.getElementById('bloomsVerbs').innerText = (cl.matched_verbs && cl.matched_verbs.length > 0) ? cl.matched_verbs.join(', ') : 'Contextual Pattern';
+                    } else {
+                        alert(data.message || 'Classification failed.');
+                    }
+                })
+                .catch(err => {
+                    alert('Error running AI classification: ' + err.message);
+                })
+                .finally(() => {
+                    btnAnalyzeBlooms.disabled = false;
+                    btnAnalyzeBlooms.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles me-1"></i> Classify Question';
+                });
+            });
+        }
+    });
+</script>
+
 
 <!-- Application Client Script -->
 <script src="{% static 'js/app.js' %}"></script>

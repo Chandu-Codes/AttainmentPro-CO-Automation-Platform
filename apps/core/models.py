@@ -4,6 +4,7 @@ from django.db import models
 ATTAINMENT_TYPES = (
     ('70_30', '70-30 Attainment'),
     ('60_40', '60-40 Attainment'),
+    ('50_50', '50-50 Attainment'),
     ('LAB', 'Lab Attainment'),
 )
 
@@ -23,6 +24,15 @@ def get_default_60_40_po_mapping():
         'CO3': {'PO1': 3, 'PO2': 3, 'PO3': 3, 'PO4': 3, 'PO12': 3, 'PSO1': 1, 'PSO3': 1},
         'CO4': {'PO1': 3, 'PO2': 3, 'PO3': 3, 'PO4': 3, 'PO12': 3, 'PSO1': 1, 'PSO3': 1},
         'CO5': {'PO1': 3, 'PO2': 3, 'PO3': 3, 'PO4': 3, 'PO12': 3, 'PSO1': 1, 'PSO3': 1},
+    }
+
+def get_default_50_50_po_mapping():
+    return {
+        "CO1": {"PO-1": 2, "PO-2": 1, "PO-3": 2, "PO-4": 1, "PO-5": 1, "PO-6": None, "PO-7": None, "PO-8": None, "PO-9": None, "PO-10": None, "PO-11": None, "PO-12": 3, "PSO-1": 2, "PSO-2": 1, "PSO-3": 1},
+        "CO2": {"PO-1": 1, "PO-2": 1, "PO-3": 1, "PO-4": 1, "PO-5": 1, "PO-6": None, "PO-7": None, "PO-8": None, "PO-9": None, "PO-10": None, "PO-11": None, "PO-12": 2, "PSO-1": 2, "PSO-2": 2, "PSO-3": 1},
+        "CO3": {"PO-1": 1, "PO-2": 2, "PO-3": 2, "PO-4": 1, "PO-5": 1, "PO-6": None, "PO-7": None, "PO-8": None, "PO-9": None, "PO-10": None, "PO-11": None, "PO-12": 2, "PSO-1": 2, "PSO-2": 2, "PSO-3": 1},
+        "CO4": {"PO-1": 2, "PO-2": 2, "PO-3": 2, "PO-4": 1, "PO-5": 1, "PO-6": None, "PO-7": None, "PO-8": None, "PO-9": None, "PO-10": None, "PO-11": None, "PO-12": 3, "PSO-1": 2, "PSO-2": 2, "PSO-3": 1},
+        "CO5": {"PO-1": 2, "PO-2": 2, "PO-3": 1, "PO-4": 1, "PO-5": 1, "PO-6": None, "PO-7": None, "PO-8": None, "PO-9": None, "PO-10": None, "PO-11": None, "PO-12": 3, "PSO-1": 2, "PSO-2": 1, "PSO-3": 1},
     }
 
 def get_default_lab_po_mapping():
@@ -46,14 +56,14 @@ def get_default_lab_survey_inputs():
 class CourseConfig(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     attainment_type = models.CharField(max_length=20, choices=ATTAINMENT_TYPES, default='70_30')
-    course_name = models.CharField(max_length=200, default='Data Structures')
-    course_code = models.CharField(max_length=50, default='A0509')
-    academic_year = models.CharField(max_length=50, default='2021-2022')
-    regulation = models.CharField(max_length=50, default='MR20 Regulations')
-    year_semester = models.CharField(max_length=100, default='II Year & I Sem')
-    department = models.CharField(max_length=250, default='Department of Computer Science and Engineering')
-    college_name = models.CharField(max_length=250, default='MALLA REDDY ENGINEERING COLLEGE (AUTONOMOUS)')
-    college_address = models.CharField(max_length=300, default='Maisammaguda, Dhulappally (via), Kompally (PO), Secunderabad -500100')
+    course_name = models.CharField(max_length=200, default='', blank=True)
+    course_code = models.CharField(max_length=50, default='', blank=True)
+    academic_year = models.CharField(max_length=50, default='', blank=True)
+    regulation = models.CharField(max_length=50, default='', blank=True)
+    year_semester = models.CharField(max_length=100, default='', blank=True)
+    department = models.CharField(max_length=250, default='', blank=True)
+    college_name = models.CharField(max_length=250, default='', blank=True)
+    college_address = models.CharField(max_length=300, default='', blank=True)
     faculty_name = models.CharField(max_length=200, default='', blank=True)
     total_students = models.IntegerField(default=0)
 
@@ -89,6 +99,8 @@ class CourseConfig(models.Model):
                 self.co_po_mapping = get_default_70_30_po_mapping()
             elif self.attainment_type == '60_40':
                 self.co_po_mapping = get_default_60_40_po_mapping()
+            elif self.attainment_type == '50_50':
+                self.co_po_mapping = get_default_50_50_po_mapping()
             elif self.attainment_type == 'LAB':
                 self.co_po_mapping = get_default_lab_po_mapping()
         super().save(*args, **kwargs)
@@ -148,6 +160,8 @@ class GeneratedReport(models.Model):
     # Metrics snapshot
     co_attainments = models.JSONField(default=dict, blank=True)
     po_attainments = models.JSONField(default=dict, blank=True)
+    ml_insights = models.JSONField(default=dict, blank=True)
+    ai_insights = models.JSONField(default=dict, blank=True)
 
     @property
     def clean_download_name(self):

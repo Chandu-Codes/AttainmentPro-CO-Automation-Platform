@@ -40,6 +40,7 @@ INSTALLED_APPS = [
     'apps.core.apps.CoreConfig',
     'apps.mode_70_30.apps.Mode7030Config',
     'apps.mode_60_40.apps.Mode6040Config',
+    'apps.mode_50_50.apps.Mode5050Config',
     'apps.mode_lab.apps.ModeLabConfig',
     'apps.web.apps.WebConfig',
 ]
@@ -66,9 +67,11 @@ TEMPLATES = [
             'context_processors': [
                 'django.template.context_processors.debug',
                 'django.template.context_processors.request',
+                'django.template.context_processors.csrf',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
             ],
+
         },
     },
 ]

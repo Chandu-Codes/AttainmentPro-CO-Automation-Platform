@@ -18,9 +18,13 @@ __pycache__/
 # Static & Media files
 staticfiles/
 media/reports/*.xlsx
+media/reports/*.xls
 media/uploads/*.xlsx
+media/uploads/*.xls
 *.xlsx
+*.xls
 apps/**/*.xlsx
+apps/**/*.xls
 !media/uploads/test_input_70_30.xlsx
 !media/uploads/test_input_60_40.xlsx
 !media/uploads/test_input_lab.xlsx
@@ -33,6 +37,7 @@ apps/**/*.xlsx
 .idea/
 *.swp
 *.swo
+*_BACKUP.*
 Thumbs.db
 Desktop.ini
 .DS_Store

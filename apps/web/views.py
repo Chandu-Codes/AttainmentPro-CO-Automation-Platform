@@ -16,6 +16,7 @@ from apps.web.forms import UploadWorkflowForm, SignUpForm, LoginForm
 from apps.mode_70_30.report_generator import generate_70_30_report
 from apps.mode_60_40.report_generator import generate_60_40_report
 from apps.mode_lab.report_generator import generate_lab_report
+from apps.mode_50_50.report_generator import generate_50_50_report
 
 logger = logging.getLogger(__name__)
 
@@ -57,6 +58,25 @@ MODE_INFO = {
             'Hall Ticket / Roll No', 'Student Name', 'MID I (Max: 35)', 'MID II (Max: 35)', 'End Semester (Max: 60)', 'PPT Viva (05 - Optional)'
         ],
         'sample_filename': 'Input-Book1 -(60-40).xlsx',
+    },
+    '50_50': {
+        'code': '50_50',
+        'title': '50-50 Attainment',
+        'badge': 'MR25 Regulations (50:50)',
+        'description': 'Calculate CO and PO attainment using the 50-50 methodology under MR25 Regulations (50 Marks CIE from MID + PPT & 50 Marks SEE).',
+        'formula_badge': 'TS = ROUND((MID/16)*40 + (PPT/2)*10 + (SEE/10)*50, 0)',
+        'icon': 'fa-solid fa-graduation-cap',
+        'color': '#0284c7',
+        'default_course': 'Linear Algebra and Calculus',
+        'default_code': 'A1101',
+        'default_dept': 'Department of Mathematics / Humanities & Sciences',
+        'default_reg': 'MR25 Regulations',
+        'default_ay': '2025-2026',
+        'default_sem': 'I Year & I Sem',
+        'columns_required': [
+            'S.No', 'Hall Ticket No', 'Student Name', 'MID I (40)', 'MID II (40)', 'PPT Viva (10)', 'End Semester / SEE (50)'
+        ],
+        'sample_filename': 'MR25-ATTAINMENT-(50-50).xlsx',
     },
     'LAB': {
         'code': 'LAB',
@@ -345,6 +365,7 @@ def dashboard(request):
     total_reports = GeneratedReport.objects.count()
     reports_70_30 = GeneratedReport.objects.filter(attainment_type='70_30').count()
     reports_60_40 = GeneratedReport.objects.filter(attainment_type='60_40').count()
+    reports_50_50 = GeneratedReport.objects.filter(attainment_type='50_50').count()
     reports_lab = GeneratedReport.objects.filter(attainment_type='LAB').count()
 
     context = {
@@ -352,6 +373,7 @@ def dashboard(request):
         'total_reports': total_reports,
         'reports_70_30': reports_70_30,
         'reports_60_40': reports_60_40,
+        'reports_50_50': reports_50_50,
         'reports_lab': reports_lab,
         'mode_info': MODE_INFO,
     }
@@ -387,13 +409,44 @@ def workflow_upload(request, attainment_type):
             config = form.save(commit=False)
             config.attainment_type = attainment_type
 
+            # Use submitted custom metadata or fall back gracefully if left blank
+            config.course_name = form.cleaned_data.get('course_name') or mode.get('default_course', 'Course')
+            config.course_code = form.cleaned_data.get('course_code') or mode.get('default_code', '')
+            config.academic_year = form.cleaned_data.get('academic_year') or mode.get('default_ay', '2025-2026')
+            config.regulation = form.cleaned_data.get('regulation') or mode.get('default_reg', 'Regulations')
+            config.year_semester = form.cleaned_data.get('year_semester') or mode.get('default_sem', '')
+            config.department = form.cleaned_data.get('department') or mode.get('default_dept', '')
+            config.college_name = form.cleaned_data.get('college_name') or (
+                'MALLA REDDY (MR) DEEMED TO BE UNIVERSITY' if attainment_type == '50_50' else 'MALLA REDDY ENGINEERING COLLEGE (AUTONOMOUS)'
+            )
+            config.faculty_name = form.cleaned_data.get('faculty_name') or (request.user.get_full_name() or 'Faculty In-Charge')
+
+            # Save survey formulas across all modes
+            config.survey_co1 = form.cleaned_data.get('survey_co1') or (
+                "((46/50)*3+(4/50)*2)" if attainment_type == 'LAB' else "((48/52)*3+(4/52)*2)"
+            )
+            config.survey_co2 = form.cleaned_data.get('survey_co2') or (
+                "((45/50)*3+(5/50)*2+(0/52)*1)" if attainment_type == 'LAB' else "((44/52)*3+(6/52)*2+(2/52)*1)"
+            )
+            config.survey_co3 = form.cleaned_data.get('survey_co3') or (
+                "((42/50)*3+(8/50)*2+(0/52))" if attainment_type == 'LAB' else "((40/52)*3+(8/52)*2+(4/52))"
+            )
+            config.survey_co4 = form.cleaned_data.get('survey_co4') or (
+                "((46/50)*3+(2/50)*2+(2/50))" if attainment_type == 'LAB' else "((46/52)*3+(4/52)*2+(2/52))"
+            )
+            config.survey_co5 = form.cleaned_data.get('survey_co5') or (
+                "((42/50)*3+(5/50)*2+(3/50))" if attainment_type == 'LAB' else "((42/52)*3+(7/52)*2+(3/52))"
+            )
+
             if attainment_type == 'LAB':
+                config.year_admitted = form.cleaned_data.get('year_admitted') or '2025  -  2026'
+                config.class_name = form.cleaned_data.get('class_name') or 'III YEAR / V SEM'
                 config.survey_inputs = {
-                    'CO1': form.cleaned_data.get('survey_co1') or "((46/50)*3+(4/50)*2)",
-                    'CO2': form.cleaned_data.get('survey_co2') or "((45/50)*3+(5/50)*2+(0/52)*1)",
-                    'CO3': form.cleaned_data.get('survey_co3') or "((42/50)*3+(8/50)*2+(0/52))",
-                    'CO4': form.cleaned_data.get('survey_co4') or "((46/50)*3+(2/50)*2+(2/50))",
-                    'CO5': form.cleaned_data.get('survey_co5') or "((42/50)*3+(5/50)*2+(3/50))",
+                    'CO1': config.survey_co1,
+                    'CO2': config.survey_co2,
+                    'CO3': config.survey_co3,
+                    'CO4': config.survey_co4,
+                    'CO5': config.survey_co5,
                 }
             config.save()
 
@@ -409,24 +462,23 @@ def workflow_upload(request, attainment_type):
         else:
             messages.error(request, "Please correct the errors in the form before submitting.")
     else:
-        initial_data = {
-            'attainment_type': attainment_type,
-            'course_name': mode['default_course'],
-            'course_code': mode['default_code'],
-            'academic_year': mode['default_ay'],
-            'regulation': mode['default_reg'],
-            'year_semester': mode['default_sem'],
-            'department': mode['default_dept'],
-            'faculty_name': request.user.get_full_name() or ('Dr. P. Marimuthu' if attainment_type != '70_30' else 'Faculty In-Charge'),
-        }
+        # Pre-populate attainment-specific Course End Survey formulas across all modes while keeping course header details blank
+        initial_data = {'attainment_type': attainment_type}
         if attainment_type == 'LAB':
-            initial_data['year_admitted'] = '2025  -  2026'
-            initial_data['class_name'] = 'III YEAR / V SEM'
             initial_data['survey_co1'] = '((46/50)*3+(4/50)*2)'
             initial_data['survey_co2'] = '((45/50)*3+(5/50)*2+(0/52)*1)'
             initial_data['survey_co3'] = '((42/50)*3+(8/50)*2+(0/52))'
             initial_data['survey_co4'] = '((46/50)*3+(2/50)*2+(2/50))'
             initial_data['survey_co5'] = '((42/50)*3+(5/50)*2+(3/50))'
+            initial_data['year_admitted'] = '2025  -  2026'
+            initial_data['class_name'] = 'III YEAR / V SEM'
+        else:
+            # 70-30, 60-40, and 50-50 theory models
+            initial_data['survey_co1'] = '((48/52)*3+(4/52)*2)'
+            initial_data['survey_co2'] = '((44/52)*3+(6/52)*2+(2/52)*1)'
+            initial_data['survey_co3'] = '((40/52)*3+(8/52)*2+(4/52))'
+            initial_data['survey_co4'] = '((46/52)*3+(4/52)*2+(2/52))'
+            initial_data['survey_co5'] = '((42/52)*3+(7/52)*2+(3/52))'
 
         form = UploadWorkflowForm(initial=initial_data)
 
@@ -454,6 +506,8 @@ def workflow_process(request, upload_id):
                 report = generate_70_30_report(up_file.course_config.id, up_file.id)
             elif up_file.attainment_type == '60_40':
                 report = generate_60_40_report(up_file.course_config.id, up_file.id)
+            elif up_file.attainment_type == '50_50':
+                report = generate_50_50_report(up_file.course_config.id, up_file.id)
             elif up_file.attainment_type == 'LAB':
                 report = generate_lab_report(up_file.course_config.id, up_file.id)
             else:
@@ -477,7 +531,7 @@ def workflow_process(request, upload_id):
 
 @login_required(login_url='login')
 def workflow_results(request, report_id):
-    """Results screen showing calculation outcomes, charts, and download (protected)."""
+    """Results screen showing calculation outcomes, charts, ML insights, and AI CQI (protected)."""
     report = get_object_or_404(GeneratedReport, id=report_id)
     config = report.course_config
     mode = MODE_INFO.get(report.attainment_type, MODE_INFO['70_30'])
@@ -500,6 +554,46 @@ def workflow_results(request, report_id):
 
     po_data = report.po_attainments or {}
 
+    # Ensure ML and AI insights are populated if absent
+    if not report.ml_insights or not report.ai_insights:
+        try:
+            from apps.ml_engine.ml_service import generate_comprehensive_ml_insights
+            from apps.ai_engine.cqi_generator import generate_cqi_action_plan
+
+            students = []
+            if report.uploaded_file and report.uploaded_file.file and os.path.exists(report.uploaded_file.file.path):
+                file_path = report.uploaded_file.file.path
+                if report.attainment_type == '70_30':
+                    from apps.mode_70_30.excel_reader import parse_input_book
+                    parsed = parse_input_book(file_path)
+                    students = parsed.get('students', [])
+                elif report.attainment_type == '60_40':
+                    from apps.mode_60_40.excel_reader import read_input_file
+                    students, _ = read_input_file(file_path)
+                elif report.attainment_type == '50_50':
+                    from apps.mode_50_50.excel_reader import parse_input_book_50_50
+                    parsed = parse_input_book_50_50(file_path)
+                    students = parsed.get('students', [])
+                elif report.attainment_type == 'LAB':
+                    from apps.mode_lab.excel_reader import read_input_excel
+                    students = read_input_excel(file_path)
+
+            if not report.ml_insights:
+                report.ml_insights = generate_comprehensive_ml_insights(students, mode=report.attainment_type, co_stats=co_data)
+            if not report.ai_insights:
+                report.ai_insights = generate_cqi_action_plan(
+                    course_name=config.course_name,
+                    course_code=config.course_code,
+                    co_attainments=co_data,
+                    po_attainments=po_data
+                )
+            report.save(update_fields=['ml_insights', 'ai_insights'])
+        except Exception as e:
+            logger.warning("Error generating ML/AI insights in workflow_results: %s", e)
+
+    ml_insights = report.ml_insights or {}
+    ai_insights = report.ai_insights or {}
+
     context = {
         'report': report,
         'config': config,
@@ -508,6 +602,10 @@ def workflow_results(request, report_id):
         'co_values_json': json.dumps(co_values),
         'po_data': po_data,
         'co_data': co_data,
+        'ml_insights': ml_insights,
+        'ai_insights': ai_insights,
+        'clustering_json': json.dumps(ml_insights.get('clustering', {})),
+        'risk_json': json.dumps(ml_insights.get('risk_analysis', {})),
     }
     return render(request, 'workflow_results.html', context)
 
@@ -554,3 +652,92 @@ def reports_list(request):
 def report_detail(request, report_id):
     """Detailed view for a past report (protected)."""
     return workflow_results(request, report_id)
+
+
+# ==============================================================================
+# AI & ML API Endpoints
+# ==============================================================================
+
+@login_required(login_url='login')
+@require_POST
+def api_ai_chat(request, report_id):
+    """RAG-powered interactive conversational assistant for a course report."""
+    report = get_object_or_404(GeneratedReport, id=report_id)
+    try:
+        data = json.loads(request.body.decode('utf-8'))
+        query = data.get('query') or data.get('message', '').strip()
+    except Exception:
+        query = request.POST.get('query', '').strip()
+
+    if not query:
+        return JsonResponse({'status': 'error', 'message': 'Query cannot be empty.'}, status=400)
+
+    from apps.ai_engine.rag_copilot import ask_course_copilot
+    report_data = {
+        'config': {
+            'course_name': report.course_config.course_name,
+            'course_code': report.course_config.course_code,
+            'academic_year': report.course_config.academic_year,
+            'year_semester': report.course_config.year_semester,
+            'regulation': report.course_config.regulation,
+            'department': report.course_config.department,
+            'faculty_name': report.course_config.faculty_name,
+            'total_students': report.course_config.total_students,
+        },
+        'attainment_type': report.attainment_type,
+        'co_attainments': report.co_attainments or {},
+        'po_attainments': report.po_attainments or {},
+        'ml_insights': report.ml_insights or {},
+    }
+    copilot_res = ask_course_copilot(query, report_data)
+    return JsonResponse({'status': 'success', **copilot_res})
+
+
+@login_required(login_url='login')
+@require_POST
+def api_ai_cqi(request, report_id):
+    """Regenerates or tunes the Continuous Quality Improvement (CQI) Action Plan."""
+    report = get_object_or_404(GeneratedReport, id=report_id)
+    try:
+        data = json.loads(request.body.decode('utf-8'))
+        target = float(data.get('target', 2.0))
+    except Exception:
+        target = 2.0
+
+    from apps.ai_engine.cqi_generator import generate_cqi_action_plan
+    ai_insights = generate_cqi_action_plan(
+        course_name=report.course_config.course_name,
+        course_code=report.course_config.course_code,
+        co_attainments=report.co_attainments or {},
+        po_attainments=report.po_attainments or {},
+        target_threshold=target
+    )
+    report.ai_insights = ai_insights
+    report.save(update_fields=['ai_insights'])
+    return JsonResponse({'status': 'success', 'ai_insights': ai_insights})
+
+
+@login_required(login_url='login')
+@require_POST
+def api_ai_classify_question(request):
+    """Classifies exam questions into Bloom's Taxonomy cognitive levels and recommended CO."""
+    try:
+        data = json.loads(request.body.decode('utf-8'))
+        question = data.get('question', '').strip()
+    except Exception:
+        question = request.POST.get('question', '').strip()
+
+    if not question:
+        return JsonResponse({'status': 'error', 'message': 'Question text is required.'}, status=400)
+
+    from apps.ai_engine.blooms_classifier import classify_question_text
+    classification = classify_question_text(question)
+    return JsonResponse({'status': 'success', 'classification': classification})
+
+
+@login_required(login_url='login')
+def api_ml_insights(request, report_id):
+    """Returns the ML analytics snapshot (cohort clustering, at-risk students, anomalies)."""
+    report = get_object_or_404(GeneratedReport, id=report_id)
+    return JsonResponse({'status': 'success', 'ml_insights': report.ml_insights or {}})
+

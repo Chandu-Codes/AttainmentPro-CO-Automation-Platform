@@ -3,7 +3,7 @@
 {% block title %}Select Attainment Model | AttainmentPro{% endblock %}
 
 {% block content %}
-<div class="max-w-1000 mx-auto py-2">
+<div class="max-w-1200 mx-auto py-2">
     <!-- Breadcrumb -->
     <nav aria-label="breadcrumb" class="mb-3">
         <ol class="breadcrumb" style="font-size: 0.85rem;">
@@ -16,95 +16,124 @@
     <div class="section-header-group mb-4">
         <h1 class="section-title" style="font-size: 1.75rem;">Select Attainment Type</h1>
         <p class="section-subtitle">
-            Choose the evaluation methodology corresponding to your course type and syllabus regulations.
+            Choose the evaluation methodology corresponding to your course type and syllabus regulations. Click any model to proceed directly.
         </p>
     </div>
 
-    <form method="POST" id="modeSelectionForm">
-        {% csrf_token %}
-        <input type="hidden" name="attainment_type" id="selectedModeInput" value="">
-
-        <div class="attainment-cards-grid mb-4">
-            <!-- 70-30 Card -->
-            <div class="attainment-type-card card-7030 mode-selection-card cursor-pointer" data-mode="70_30" id="cardMode7030" style="cursor: pointer;">
-                <div class="attainment-card-top">
-                    <div class="attainment-icon-box">
-                        <i class="fa-regular fa-file-lines"></i>
-                    </div>
-                    <div class="attainment-header-text">
-                        <span class="badge-mode mode-7030 mb-2">Theory Course (70–30)</span>
-                        <h3>70–30 Attainment</h3>
-                    </div>
+    <!-- 4 Attainment Models Grid (Direct 1-Click Navigation) -->
+    <div class="attainment-cards-grid mb-4">
+        <!-- 70-30 Card -->
+        <a href="{% url 'workflow_upload' '70_30' %}" class="attainment-type-card card-7030 mode-selection-card text-decoration-none" id="cardMode7030" data-mode="70_30">
+            <div class="attainment-card-top">
+                <div class="attainment-icon-box">
+                    <i class="fa-regular fa-file-lines"></i>
                 </div>
-                <p class="attainment-card-desc">
-                    Standard theory model utilizing 70% Semester End Examination (SEE) and 30% Continuous Internal Evaluation (CIE) weightage.
-                </p>
-                <div class="p-2 px-3 rounded mb-3" style="background-color: #f1f5f9; font-size: 0.78rem; font-family: monospace; color: #334155;">
-                    <i class="fa-solid fa-calculator me-1 text-primary"></i> TS = (MID/20)*30 + (SEE/14)*70
-                </div>
-                <div class="attainment-card-footer">
-                    <div class="attainment-arrow-btn">
-                        <i class="fa-solid fa-check check-indicator"></i>
-                    </div>
+                <div class="attainment-header-text">
+                    <span class="badge-mode mode-7030 mb-2">Theory Course (70–30)</span>
+                    <h3>70–30 Attainment</h3>
                 </div>
             </div>
-
-            <!-- 60-40 Card -->
-            <div class="attainment-type-card card-6040 mode-selection-card cursor-pointer" data-mode="60_40" id="cardMode6040" style="cursor: pointer;">
-                <div class="attainment-card-top">
-                    <div class="attainment-icon-box">
-                        <i class="fa-regular fa-file-lines"></i>
-                    </div>
-                    <div class="attainment-header-text">
-                        <span class="badge-mode mode-6040 mb-2">Theory (60–40 + Survey)</span>
-                        <h3>60–40 Attainment</h3>
-                    </div>
-                </div>
-                <p class="attainment-card-desc">
-                    Theory model combining 60% External SEE and 40% Internal CIE marks, evaluated with 80:20 Direct & Indirect Course Survey.
-                </p>
-                <div class="p-2 px-3 rounded mb-3" style="background-color: #f1f5f9; font-size: 0.78rem; font-family: monospace; color: #334155;">
-                    <i class="fa-solid fa-calculator me-1 text-success"></i> TS = (MID/15)*40 + (SEE/12)*60
-                </div>
-                <div class="attainment-card-footer">
-                    <div class="attainment-arrow-btn">
-                        <i class="fa-solid fa-check check-indicator"></i>
-                    </div>
+            <p class="attainment-card-desc">
+                Standard theory model utilizing 70% Semester End Examination (SEE) and 30% Continuous Internal Evaluation (CIE) weightage.
+            </p>
+            <div class="p-2 px-3 rounded mb-3" style="background-color: #f1f5f9; font-size: 0.78rem; font-family: monospace; color: #334155;">
+                <i class="fa-solid fa-calculator me-1 text-primary"></i> TS = (MID/20)*30 + (SEE/14)*70
+            </div>
+            <div class="attainment-card-footer d-flex align-items-center justify-content-between pt-2">
+                <span class="mode-cta-text fw-semibold small text-primary me-3">Select &amp; Proceed</span>
+                <div class="attainment-arrow-btn">
+                    <i class="fa-solid fa-arrow-right"></i>
                 </div>
             </div>
+        </a>
 
-            <!-- Lab Card -->
-            <div class="attainment-type-card card-lab mode-selection-card cursor-pointer" data-mode="LAB" id="cardModeLab" style="cursor: pointer;">
-                <div class="attainment-card-top">
-                    <div class="attainment-icon-box">
-                        <i class="fa-solid fa-flask"></i>
-                    </div>
-                    <div class="attainment-header-text">
-                        <span class="badge-mode mode-lab mb-2">LAB Practical</span>
-                        <h3>LAB Attainment</h3>
-                    </div>
+        <!-- 60-40 Card -->
+        <a href="{% url 'workflow_upload' '60_40' %}" class="attainment-type-card card-6040 mode-selection-card text-decoration-none" id="cardMode6040" data-mode="60_40">
+            <div class="attainment-card-top">
+                <div class="attainment-icon-box">
+                    <i class="fa-regular fa-file-lines"></i>
                 </div>
-                <p class="attainment-card-desc">
-                    Comprehensive laboratory practical evaluation across Continuous Internal Assessments (40M) and External Lab Exam (60M).
-                </p>
-                <div class="p-2 px-3 rounded mb-3" style="background-color: #f1f5f9; font-size: 0.78rem; font-family: monospace; color: #334155;">
-                    <i class="fa-solid fa-calculator me-1 text-purple" style="color: #7c3aed;"></i> Rubric: &ge;80 (L3), &ge;60 (L2), &lt;60 (L1)
-                </div>
-                <div class="attainment-card-footer">
-                    <div class="attainment-arrow-btn">
-                        <i class="fa-solid fa-check check-indicator"></i>
-                    </div>
+                <div class="attainment-header-text">
+                    <span class="badge-mode mode-6040 mb-2">Theory (60–40 + Survey)</span>
+                    <h3>60–40 Attainment</h3>
                 </div>
             </div>
+            <p class="attainment-card-desc">
+                Theory model combining 60% External SEE and 40% Internal CIE marks, evaluated with 80:20 Direct &amp; Indirect Course Survey.
+            </p>
+            <div class="p-2 px-3 rounded mb-3" style="background-color: #f1f5f9; font-size: 0.78rem; font-family: monospace; color: #334155;">
+                <i class="fa-solid fa-calculator me-1 text-success"></i> TS = (MID/15)*40 + (SEE/12)*60
+            </div>
+            <div class="attainment-card-footer d-flex align-items-center justify-content-between pt-2">
+                <span class="mode-cta-text fw-semibold small text-success me-3">Select &amp; Proceed</span>
+                <div class="attainment-arrow-btn">
+                    <i class="fa-solid fa-arrow-right"></i>
+                </div>
+            </div>
+        </a>
+
+        <!-- 50-50 Card -->
+        <a href="{% url 'workflow_upload' '50_50' %}" class="attainment-type-card card-5050 mode-selection-card text-decoration-none" id="cardMode5050" data-mode="50_50">
+            <div class="attainment-card-top">
+                <div class="attainment-icon-box">
+                    <i class="fa-solid fa-graduation-cap"></i>
+                </div>
+                <div class="attainment-header-text">
+                    <span class="badge-mode mode-5050 mb-2">MR25 Regulations (50–50)</span>
+                    <h3>50–50 Attainment</h3>
+                </div>
+            </div>
+            <p class="attainment-card-desc">
+                Institutional model utilizing 50 Marks CIE (MID I/II + PPT Viva) and 50 Marks SEE Part A with autonomous outcome scaling.
+            </p>
+            <div class="p-2 px-3 rounded mb-3" style="background-color: #f1f5f9; font-size: 0.78rem; font-family: monospace; color: #334155;">
+                <i class="fa-solid fa-calculator me-1" style="color: #0284c7;"></i> TS = (MID/16)*40 + (PPT/2)*10 + (SEE/10)*50
+            </div>
+            <div class="attainment-card-footer d-flex align-items-center justify-content-between pt-2">
+                <span class="mode-cta-text fw-semibold small me-3" style="color: #0284c7;">Select &amp; Proceed</span>
+                <div class="attainment-arrow-btn">
+                    <i class="fa-solid fa-arrow-right"></i>
+                </div>
+            </div>
+        </a>
+
+        <!-- Lab Card -->
+        <a href="{% url 'workflow_upload' 'LAB' %}" class="attainment-type-card card-lab mode-selection-card text-decoration-none" id="cardModeLab" data-mode="LAB">
+            <div class="attainment-card-top">
+                <div class="attainment-icon-box">
+                    <i class="fa-solid fa-flask"></i>
+                </div>
+                <div class="attainment-header-text">
+                    <span class="badge-mode mode-lab mb-2">LAB Practical</span>
+                    <h3>LAB Attainment</h3>
+                </div>
+            </div>
+            <p class="attainment-card-desc">
+                Comprehensive laboratory practical evaluation across Continuous Internal Assessments (40M) and External Lab Exam (60M).
+            </p>
+            <div class="p-2 px-3 rounded mb-3" style="background-color: #f1f5f9; font-size: 0.78rem; font-family: monospace; color: #334155;">
+                <i class="fa-solid fa-calculator me-1" style="color: #7c3aed;"></i> Rubric: &ge;80 (L3), &ge;60 (L2), &lt;60 (L1)
+            </div>
+            <div class="attainment-card-footer d-flex align-items-center justify-content-between pt-2">
+                <span class="mode-cta-text fw-semibold small me-3" style="color: #7c3aed;">Select &amp; Proceed</span>
+                <div class="attainment-arrow-btn">
+                    <i class="fa-solid fa-arrow-right"></i>
+                </div>
+            </div>
+        </a>
+    </div>
+
+    <!-- Quick Help & Information Banner -->
+    <div class="card-clean p-3 px-4 d-flex flex-wrap align-items-center justify-content-between gap-3 bg-light border">
+        <div class="d-flex align-items-center gap-3">
+            <i class="fa-solid fa-circle-info text-primary fs-5"></i>
+            <span class="small text-muted">
+                Need guidance on selecting the right methodology for your syllabus regulation?
+            </span>
         </div>
-
-        <div class="text-center pt-3">
-            <button type="submit" class="btn-primary-google px-4 py-2 fs-6 opacity-50" id="btnContinueMode" disabled>
-                <span>Continue to Upload</span>
-                <i class="fa-solid fa-arrow-right ms-2"></i>
-            </button>
-            <div class="small text-muted mt-2">Click one of the attainment model cards above to proceed</div>
-        </div>
-    </form>
+        <a href="#guideModal" data-bs-toggle="modal" class="btn btn-sm btn-secondary-google">
+            <i class="fa-solid fa-book-open me-1"></i> View OBE Regulations Guide
+        </a>
+    </div>
 </div>
 {% endblock %}

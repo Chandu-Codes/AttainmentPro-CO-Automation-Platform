@@ -161,22 +161,37 @@ class UploadWorkflowForm(forms.ModelForm):
         ]
         widgets = {
             'attainment_type': forms.HiddenInput(),
-            'course_name': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'e.g. Data Structures'}),
-            'course_code': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'e.g. A0509'}),
-            'academic_year': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'e.g. 2021-2022'}),
-            'regulation': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'e.g. MR20 Regulations'}),
-            'year_semester': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'e.g. II Year & I Sem'}),
-            'department': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'e.g. Computer Science and Engineering'}),
-            'college_name': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'College / Institute Name'}),
-            'faculty_name': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'e.g. Dr. P. Marimuthu'}),
-            'survey_co1': forms.TextInput(attrs={'class': 'form-control font-monospace', 'placeholder': '((48/52)*3+(4/52)*2)'}),
-            'survey_co2': forms.TextInput(attrs={'class': 'form-control font-monospace', 'placeholder': '((44/52)*3+(6/52)*2+(2/52)*1)'}),
-            'survey_co3': forms.TextInput(attrs={'class': 'form-control font-monospace', 'placeholder': '((40/52)*3+(8/52)*2+(4/52))'}),
-            'survey_co4': forms.TextInput(attrs={'class': 'form-control font-monospace', 'placeholder': '((46/52)*3+(4/52)*2+(2/52))'}),
-            'survey_co5': forms.TextInput(attrs={'class': 'form-control font-monospace', 'placeholder': '((42/52)*3+(7/52)*2+(3/52))'}),
+            'course_name': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'e.g. Data Structures / AC Machines'}),
+            'course_code': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'e.g. A0509 / C0211'}),
+            'academic_year': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'e.g. 2025-2026'}),
+            'regulation': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'e.g. MR22 / MR25 Regulations'}),
+            'year_semester': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'e.g. III Year & I Sem'}),
+            'department': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'e.g. Department of Computer Science and Engineering'}),
+            'college_name': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'e.g. Engineering College / University Name'}),
+            'faculty_name': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'e.g. Faculty In-Charge / Dr. Name'}),
+            'survey_co1': forms.TextInput(attrs={'class': 'form-control font-monospace', 'placeholder': 'e.g. ((48/52)*3+(4/52)*2)'}),
+            'survey_co2': forms.TextInput(attrs={'class': 'form-control font-monospace', 'placeholder': 'e.g. ((44/52)*3+(6/52)*2+(2/52)*1)'}),
+            'survey_co3': forms.TextInput(attrs={'class': 'form-control font-monospace', 'placeholder': 'e.g. ((40/52)*3+(8/52)*2+(4/52))'}),
+            'survey_co4': forms.TextInput(attrs={'class': 'form-control font-monospace', 'placeholder': 'e.g. ((46/52)*3+(4/52)*2+(2/52))'}),
+            'survey_co5': forms.TextInput(attrs={'class': 'form-control font-monospace', 'placeholder': 'e.g. ((42/52)*3+(7/52)*2+(3/52))'}),
             'year_admitted': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'e.g. 2025 - 2026'}),
             'class_name': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'e.g. III YEAR / V SEM'}),
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Only course details header textboxes should start completely blank
+        course_metadata_fields = [
+            'course_name', 'course_code', 'academic_year', 'regulation',
+            'year_semester', 'department', 'college_name', 'faculty_name',
+        ]
+        for field_name in self.fields:
+            self.fields[field_name].required = False
+
+        if not self.is_bound:
+            for field_name in course_metadata_fields:
+                if field_name in self.fields:
+                    self.fields[field_name].initial = ''
 
     def clean_file(self):
         uploaded_file = self.cleaned_data.get('file')

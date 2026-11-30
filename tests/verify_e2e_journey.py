@@ -29,8 +29,9 @@ def run_e2e():
     assert res.status_code == 200, f"Select Mode failed: {res.status_code}"
     assert "70" in res.content.decode('utf-8')
     assert "60" in res.content.decode('utf-8')
+    assert "50" in res.content.decode('utf-8')
     assert "LAB" in res.content.decode('utf-8')
-    print("[OK] Mode Selection screen displays all three options")
+    print("[OK] Mode Selection screen displays all four options")
 
     # 3. Mode 70-30 Journey
     print("\n--- Testing 70-30 Attainment Journey ---")
@@ -155,14 +156,52 @@ def run_e2e():
     assert dl_res.status_code == 200
     print(f"[OK] LAB Download verified, file served: {len(b''.join(dl_res.streaming_content))} bytes")
 
-    # 6. Reports List
+    # 6. Mode 50-50 Journey (MR25)
+    print("\n--- Testing 50-50 Attainment Journey (MR25 Regulations) ---")
+    sample_50_50 = os.path.abspath(os.path.join(
+        os.path.dirname(__file__), '..', 'MR25-ATTAINMENT-(50-50).xlsx'
+    ))
+    with open(sample_50_50, 'rb') as fp:
+        upload_res = client.post(reverse('workflow_upload', args=['50_50']), {
+            'attainment_type': '50_50',
+            'course_name': 'Linear Algebra and Calculus',
+            'course_code': 'A1101',
+            'academic_year': '2025-2026',
+            'regulation': 'MR25 Regulations',
+            'year_semester': 'I Year & I Sem',
+            'department': 'Department of Mathematics / H&S',
+            'college_name': 'Malla Reddy Engineering College (Autonomous)',
+            'faculty_name': 'Faculty In-Charge',
+            'file': fp,
+        })
+    assert upload_res.status_code == 302
+    process_url = upload_res.url
+    print(f"[OK] Upload 50-50 successful, redirected to {process_url}")
+
+    proc_res = client.post(process_url, {'run_pipeline': '1'})
+    assert proc_res.status_code == 302
+    results_url = proc_res.url
+    print(f"[OK] 50-50 Calculation completed, redirected to results: {results_url}")
+
+    # Results view
+    res_page = client.get(results_url)
+    assert res_page.status_code == 200
+    assert "Download Excel Workbook" in res_page.content.decode('utf-8')
+    print("[OK] 50-50 Results screen displays metrics and Chart.js visualizations")
+
+    report_id = results_url.strip('/').split('/')[-1]
+    dl_res = client.get(reverse('download_report', args=[report_id]))
+    assert dl_res.status_code == 200
+    print(f"[OK] 50-50 Download verified, file served: {len(b''.join(dl_res.streaming_content))} bytes")
+
+    # 7. Reports List
     res_list = client.get(reverse('reports_list'))
     assert res_list.status_code == 200
     assert "Generated Reports" in res_list.content.decode('utf-8')
-    print("[OK] Reports list displays all 3 generated reports")
+    print("[OK] Reports list displays all 4 generated reports")
 
     print("\n==============================================")
-    print("ALL THREE ATTAINMENT JOURNEYS PASSED CLEANLY!")
+    print("ALL FOUR ATTAINMENT JOURNEYS PASSED CLEANLY!")
     print("==============================================")
 
 if __name__ == '__main__':

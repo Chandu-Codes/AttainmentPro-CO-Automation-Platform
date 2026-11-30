@@ -23,7 +23,15 @@ urlpatterns = [
     path('process/<uuid:upload_id>/', views.workflow_process, name='workflow_process'),
     path('results/<uuid:report_id>/', views.workflow_results, name='workflow_results'),
     path('download/<uuid:report_id>/', views.download_report, name='download_report'),
-    path('download/<uuid:report_id>/<str:filename>', views.download_report, name='download_report_named'),
+    path('download/<uuid:report_id>/<path:filename>', views.download_report, name='download_report_named'),
+
     path('reports/', views.reports_list, name='reports_list'),
     path('reports/<uuid:report_id>/', views.report_detail, name='report_detail'),
+
+    # AI & Machine Learning Endpoints
+    path('api/ai/chat/<uuid:report_id>/', views.api_ai_chat, name='api_ai_chat'),
+    path('api/ai/cqi/<uuid:report_id>/', views.api_ai_cqi, name='api_ai_cqi'),
+    path('api/ai/classify-question/', views.api_ai_classify_question, name='api_ai_classify_question'),
+    path('api/ml/insights/<uuid:report_id>/', views.api_ml_insights, name='api_ml_insights'),
 ]
+

@@ -43,7 +43,7 @@
             </div>
         </div>
         <div>
-            <a href="{% url 'select_mode' %}" class="btn btn-sm btn-secondary-google">
+            <a href="{% url 'select_mode' %}" class="btn btn-sm btn-secondary-google d-inline-flex align-items-center" id="btnSwitchMode">
                 <i class="fa-solid fa-repeat me-1"></i> Switch Mode
             </a>
         </div>
@@ -163,12 +163,29 @@
                             {{ form.college_name }}
                         </div>
 
-                        <!-- Mode-specific fields: 60-40 & Lab Survey -->
-                        {% if mode.code == '60_40' or mode.code == 'LAB' %}
+                        {% if mode.code == 'LAB' %}
+                        <div class="col-md-6">
+                            <label class="form-label">Year Admitted</label>
+                            {{ form.year_admitted }}
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Class</label>
+                            {{ form.class_name }}
+                        </div>
+                        {% endif %}
+
+                        <!-- Attainment Formulas & Course Survey Section (Present across all modes) -->
                         <div class="col-12 mt-3 pt-3 border-top">
-                            <h6 class="fw-bold text-dark mb-1" style="font-size: 0.88rem;">
-                                <i class="fa-solid fa-chart-pie text-success me-2"></i>Course End Survey (Indirect Attainment)
-                            </h6>
+                            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-1">
+                                <h6 class="fw-bold text-dark mb-0" style="font-size: 0.88rem;">
+                                    <i class="fa-solid fa-chart-pie text-success me-2"></i>Course End Survey (Indirect Attainment)
+                                </h6>
+                                {% if mode.formula_badge %}
+                                <span class="badge bg-light text-primary border font-monospace" style="font-size: 0.72rem;">
+                                    <i class="fa-solid fa-calculator me-1 text-primary"></i>{{ mode.formula_badge }}
+                                </span>
+                                {% endif %}
+                            </div>
                             <p class="text-muted small mb-2">Weightage representations for indirect course survey.</p>
 
                             <div class="row g-2">
@@ -194,18 +211,6 @@
                                 </div>
                             </div>
                         </div>
-                        {% endif %}
-
-                        {% if mode.code == 'LAB' %}
-                        <div class="col-md-6">
-                            <label class="form-label">Year Admitted</label>
-                            {{ form.year_admitted }}
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label">Class</label>
-                            {{ form.class_name }}
-                        </div>
-                        {% endif %}
                     </div>
 
                     <div class="mt-4 pt-3 text-end border-top">

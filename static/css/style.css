@@ -30,6 +30,11 @@
   --mode-6040-border: #a7f3d0;
   --mode-6040-pill: #d1fae5;
 
+  --mode-5050: #0284c7;
+  --mode-5050-light: #e0f2fe;
+  --mode-5050-border: #bae6fd;
+  --mode-5050-pill: #e0f2fe;
+
   --mode-lab: #7c3aed;
   --mode-lab-light: #f5f3ff;
   --mode-lab-border: #ddd6fe;
@@ -541,7 +546,7 @@ a {
 
 .attainment-cards-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 1.5rem;
   margin-bottom: 2.5rem;
 }
@@ -553,7 +558,7 @@ a {
   padding: 1.75rem;
   display: flex;
   flex-direction: column;
-  text-decoration: none;
+  text-decoration: none !important;
   color: inherit;
   transition: var(--transition-smooth);
   position: relative;
@@ -602,6 +607,26 @@ a {
 }
 .attainment-type-card.card-6040:hover .attainment-arrow-btn {
   background-color: #059669;
+  color: #ffffff;
+}
+
+/* 50-50 Sky Blue Card Variant */
+.attainment-type-card.card-5050 {
+  border-color: #e0f2fe;
+}
+.attainment-type-card.card-5050:hover {
+  border-color: #38bdf8;
+}
+.attainment-type-card.card-5050 .attainment-icon-box {
+  background-color: #f0f9ff;
+  color: #0284c7;
+}
+.attainment-type-card.card-5050 .attainment-arrow-btn {
+  border-color: #0284c7;
+  color: #0284c7;
+}
+.attainment-type-card.card-5050:hover .attainment-arrow-btn {
+  background-color: #0284c7;
   color: #ffffff;
 }
 
@@ -661,8 +686,21 @@ a {
 .attainment-card-footer {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
   margin-top: auto;
+  padding-top: 0.75rem;
+}
+
+.mode-cta-text {
+  font-size: 0.84rem;
+  letter-spacing: 0.2px;
+  margin-right: 0.75rem;
+  transition: var(--transition-smooth);
+}
+
+.attainment-type-card:hover .mode-cta-text {
+  transform: translateX(3px);
 }
 
 .attainment-arrow-btn {
@@ -674,6 +712,7 @@ a {
   align-items: center;
   justify-content: center;
   font-size: 0.95rem;
+  flex-shrink: 0;
   transition: var(--transition);
 }
 
@@ -883,6 +922,12 @@ a {
   background-color: var(--mode-6040-light);
   color: var(--mode-6040);
   border: 1px solid var(--mode-6040-border);
+}
+
+.badge-mode.mode-5050 {
+  background-color: var(--mode-5050-light);
+  color: var(--mode-5050);
+  border: 1px solid var(--mode-5050-border);
 }
 
 .badge-mode.mode-lab {
@@ -1224,4 +1269,59 @@ a {
   .header-search-container {
     display: none;
   }
+}
+
+/* ==============================================================================
+   Password Visibility Toggle & Native Reveal Suppression
+   ============================================================================== */
+input[type="password"]::-ms-reveal,
+input[type="password"]::-ms-clear,
+input[type="text"]::-ms-reveal,
+input[type="text"]::-ms-clear,
+input::-ms-reveal,
+input::-ms-clear {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+  pointer-events: none !important;
+}
+
+.password-input-group {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.password-input-group input.form-control {
+  padding-right: 2.75rem !important;
+}
+
+.password-toggle-btn {
+  position: absolute;
+  right: 0.75rem;
+  top: 50%;
+  transform: translateY(-50%);
+  background: transparent;
+  border: none;
+  color: #64748b;
+  cursor: pointer;
+  padding: 0.35rem 0.5rem;
+  font-size: 1rem;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 5;
+  border-radius: var(--radius-sm);
+  transition: color var(--transition-fast), background-color var(--transition-fast);
+}
+
+.password-toggle-btn:hover {
+  color: var(--text-heading);
+  background-color: rgba(0, 0, 0, 0.04);
+}
+
+.password-toggle-btn:focus {
+  outline: none;
+  box-shadow: none;
 }

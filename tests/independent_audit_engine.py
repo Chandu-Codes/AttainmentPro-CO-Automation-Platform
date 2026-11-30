@@ -306,3 +306,120 @@ def ref_calc_lab_course(students_records, survey_values, po_mapping=None):
         'co_summary': co_summary,
         'po_stats': po_stats
     }
+
+
+# ==============================================================================
+# 4. Reference 50-50 Engine (MR25 Regulations)
+# ==============================================================================
+MID1_MAX_5050 = [4, 4, 2, 5, 5, 5, 5, 5, 2, 2, 1]  # Sum = 40
+MID2_MAX_5050 = [2, 4, 4, 5, 5, 5, 5, 5, 1, 2, 2]  # Sum = 40
+PPT_MAX_5050 = [2, 2, 2, 2, 2]                     # Sum = 10
+SEE_MAX_5050 = [10, 10, 10, 10, 10]                # Sum = 50
+
+
+def ref_calc_50_50_student(mid1, mid2, ppt=10, see=0, m1_q=None, m2_q=None, ppt_q=None, see_q=None):
+    """Computes reference 50-50 marks and attainment levels for a student under MR25."""
+    m1 = m1_q if m1_q is not None else ref_proportional_distribution(mid1, MID1_MAX_5050)
+    m2 = m2_q if m2_q is not None else ref_proportional_distribution(mid2, MID2_MAX_5050)
+    p = ppt_q if ppt_q is not None else ref_proportional_distribution(ppt, PPT_MAX_5050)
+    s = see_q if see_q is not None else ref_proportional_distribution(see, SEE_MAX_5050)
+
+    co_mid = [
+        m1[0] + m1[3] + m1[4] + m1[8],                  # CO1: 4+5+5+2 = 16
+        m1[1] + m1[5] + m1[6] + m1[9],                  # CO2: 4+5+5+2 = 16
+        m1[2] + m1[7] + m1[10] + m2[0] + m2[3] + m2[8],# CO3: 2+5+1 + 2+5+1 = 16
+        m2[1] + m2[4] + m2[5] + m2[9],                  # CO4: 4+5+5+2 = 16
+        m2[2] + m2[6] + m2[7] + m2[10],                 # CO5: 4+5+5+2 = 16
+    ]
+    co_ppt = p
+    co_see = s
+
+    ts = []
+    aw = []
+    for mid_m, ppt_m, see_m in zip(co_mid, co_ppt, co_see):
+        # TS = Round((MID/16)*40 + (PPT/2)*10 + (SEE/10)*50, 0)
+        score = int(round((mid_m / 16.0) * 40.0 + (ppt_m / 2.0) * 10.0 + (see_m / 10.0) * 50.0 + 1e-9))
+        level = 3 if score >= 60 else (2 if score >= 50 else 1)
+        ts.append(score)
+        aw.append(level)
+
+    return {
+        'mid1_dist': m1,
+        'mid2_dist': m2,
+        'ppt_dist': p,
+        'see_dist': s,
+        'co_mid': co_mid,
+        'co_ppt': co_ppt,
+        'co_see': co_see,
+        'ts': ts,
+        'aw': aw
+    }
+
+
+def ref_calc_50_50_course(students_records, po_mapping=None):
+    """Computes course-level CO attainment, percentages, and PO attainments for 50-50."""
+    N = len(students_records)
+    if N == 0:
+        return {'co_stats': {}, 'po_stats': {}}
+
+    student_results = [
+        ref_calc_50_50_student(
+            r.get('mid1', 0),
+            r.get('mid2', 0),
+            r.get('ppt', 10),
+            r.get('see', 0),
+            m1_q=r.get('mid1_q_wise'),
+            m2_q=r.get('mid2_q_wise'),
+            ppt_q=r.get('ppt_q_wise'),
+            see_q=r.get('see_q_wise')
+        )
+        for r in students_records
+    ]
+
+    co_stats = {}
+    for co_idx in range(5):
+        levels = [res['aw'][co_idx] for res in student_results]
+        c1 = levels.count(1)
+        c2 = levels.count(2)
+        c3 = levels.count(3)
+        co_k = f"CO{co_idx+1}"
+        co_stats[co_k] = {
+            'avg_attainment': sum(levels) / N,
+            'lvl1_count': c1,
+            'lvl1_pct': (c1 / N) * 100,
+            'lvl2_count': c2,
+            'lvl2_pct': (c2 / N) * 100,
+            'lvl3_count': c3,
+            'lvl3_pct': (c3 / N) * 100,
+        }
+
+    po_stats = {}
+    po_labels = ["PO-1", "PO-2", "PO-3", "PO-4", "PO-5", "PO-6", "PO-7", "PO-8", "PO-9", "PO-10", "PO-11", "PO-12", "PSO-1", "PSO-2", "PSO-3"]
+    if po_mapping:
+        for po in po_labels:
+            norm_po = po.replace('-', '').replace(' ', '').upper()
+            num = 0.0
+            den = 0.0
+            for co_idx in range(5):
+                co_k = f"CO{co_idx+1}"
+                attained_co = co_stats[co_k]['avg_attainment']
+                row_map = po_mapping.get(co_k, {})
+                w = None
+                for k, v in row_map.items():
+                    if k.replace('-', '').replace(' ', '').upper() == norm_po:
+                        w = v
+                        break
+                if w is not None and str(w).strip() not in ('', 'None'):
+                    try:
+                        w_float = float(w)
+                        num += attained_co * w_float
+                        den += w_float
+                    except (ValueError, TypeError):
+                        pass
+            po_stats[po] = (num / den) if den > 0 else 0.0
+
+    return {
+        'student_results': student_results,
+        'co_stats': co_stats,
+        'po_stats': po_stats
+    }

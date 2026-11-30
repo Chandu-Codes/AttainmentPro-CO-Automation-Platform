@@ -196,6 +196,22 @@ def generate_70_30_report(config_id, uploaded_file_id, exact_match=True):
     
     write_excel_report(config, students, output_path, exact_match=exact_match)
     
+    # 4b. Generate ML Cohort Clustering & AI Continuous Quality Improvement (CQI) Insights
+    try:
+        from apps.ml_engine.ml_service import generate_comprehensive_ml_insights
+        from apps.ai_engine.cqi_generator import generate_cqi_action_plan
+        ml_insights = generate_comprehensive_ml_insights(students, mode='70_30', co_stats=co_attainments)
+        ai_insights = generate_cqi_action_plan(
+            course_name=config.course_name,
+            course_code=config.course_code,
+            co_attainments=co_attainments,
+            po_attainments=po_attainments
+        )
+    except Exception as e:
+        logger.warning("ML/AI insights generation encountered a non-fatal error: %s", e)
+        ml_insights = {}
+        ai_insights = {}
+
     # 5. Save Report to DB
     rel_path = os.path.join('reports', output_filename)
     report, created = GeneratedReport.objects.update_or_create(
@@ -207,6 +223,8 @@ def generate_70_30_report(config_id, uploaded_file_id, exact_match=True):
             'filename': f"{subject_label}.xlsx",
             'co_attainments': co_attainments,
             'po_attainments': po_attainments,
+            'ml_insights': ml_insights,
+            'ai_insights': ai_insights,
         }
     )
     
@@ -214,3 +232,4 @@ def generate_70_30_report(config_id, uploaded_file_id, exact_match=True):
     up_file.save(update_fields=['status'])
     
     return report
+

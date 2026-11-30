@@ -376,7 +376,7 @@
 
         <div class="row g-4">
             <!-- 70-30 Theory Card -->
-            <div class="col-lg-4">
+            <div class="col-md-6 col-lg-3">
                 <div class="attainment-type-card card-7030 h-100">
                     <div class="attainment-card-top">
                         <div class="attainment-icon-box">
@@ -410,7 +410,7 @@
             </div>
 
             <!-- 60-40 Theory + Survey Card -->
-            <div class="col-lg-4">
+            <div class="col-md-6 col-lg-3">
                 <div class="attainment-type-card card-6040 h-100">
                     <div class="attainment-card-top">
                         <div class="attainment-icon-box">
@@ -443,8 +443,42 @@
                 </div>
             </div>
 
+            <!-- 50-50 MR25 Theory Card -->
+            <div class="col-md-6 col-lg-3">
+                <div class="attainment-type-card card-5050 h-100">
+                    <div class="attainment-card-top">
+                        <div class="attainment-icon-box">
+                            <i class="fa-solid fa-graduation-cap"></i>
+                        </div>
+                        <div class="attainment-header-text">
+                            <span class="badge-mode mode-5050 mb-2">MR25 Regulations</span>
+                            <h3 class="h5 fw-bold mb-0">CO-PO 50-50</h3>
+                        </div>
+                    </div>
+                    <p class="attainment-card-desc">
+                        MR25 Regulations with 50 Marks CIE (MID I/II + PPT Viva) and 50 Marks SEE Part A, with automated question allocation and outcome scaling.
+                    </p>
+                    <div class="p-2 px-3 rounded mb-3" style="background-color: #f1f5f9; font-size: 0.78rem; font-family: monospace; color: #334155;">
+                        <i class="fa-solid fa-calculator me-1" style="color: #0284c7;"></i> TS = (MID/16)*40 + (PPT/2)*10 + (SEE/10)*50
+                    </div>
+                    <div class="attainment-card-footer">
+                        {% if request.user.is_authenticated %}
+                            <a href="{% url 'workflow_upload' '50_50' %}" class="btn-primary-google w-100 justify-content-center" style="background-color: #0284c7;">
+                                <span>Launch 50-50 Module</span>
+                                <i class="fa-solid fa-arrow-right ms-1"></i>
+                            </a>
+                        {% else %}
+                            <a href="{% url 'login' %}?next={% url 'workflow_upload' '50_50' %}" class="btn-secondary-google w-100 justify-content-center">
+                                <span>Explore 50-50 Module</span>
+                                <i class="fa-solid fa-lock ms-1 text-muted"></i>
+                            </a>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+
             <!-- Lab Practical Card -->
-            <div class="col-lg-4">
+            <div class="col-md-6 col-lg-3">
                 <div class="attainment-type-card card-lab h-100">
                     <div class="attainment-card-top">
                         <div class="attainment-icon-box">
@@ -517,7 +551,7 @@
                     <div class="step-number-badge" style="background-color: #fef3c7; color: #d97706;">03</div>
                     <h4 class="h5 fw-bold text-dark mb-2">Calculate</h4>
                     <p class="text-muted small mb-0">
-                        Automated execution of 70-30, 60-40, or Lab rubrics to evaluate targets across CO1–CO5 and all PO/PSOs.
+                        Automated execution of 70-30, 60-40, 50-50, or Lab rubrics to evaluate targets across CO1–CO5 and all PO/PSOs.
                     </p>
                 </div>
             </div>
@@ -658,6 +692,7 @@
                 <ul class="list-unstyled text-muted small d-flex flex-column gap-2 mb-0">
                     <li><a href="#solutions" class="text-decoration-none text-muted">70-30 Theory</a></li>
                     <li><a href="#solutions" class="text-decoration-none text-muted">60-40 Theory</a></li>
+                    <li><a href="#solutions" class="text-decoration-none text-muted">50-50 Theory (MR25)</a></li>
                     <li><a href="#solutions" class="text-decoration-none text-muted">Lab Attainment</a></li>
                 </ul>
             </div>

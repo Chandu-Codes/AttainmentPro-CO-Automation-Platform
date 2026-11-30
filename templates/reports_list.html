@@ -37,6 +37,9 @@
             <a href="{% url 'reports_list' %}?mode=60_40" class="btn btn-sm {% if filter_mode == '60_40' %}btn-primary-google{% else %}btn-secondary-google{% endif %} py-1 px-3">
                 60-40 Mode
             </a>
+            <a href="{% url 'reports_list' %}?mode=50_50" class="btn btn-sm {% if filter_mode == '50_50' %}btn-primary-google{% else %}btn-secondary-google{% endif %} py-1 px-3">
+                50-50 Mode
+            </a>
             <a href="{% url 'reports_list' %}?mode=LAB" class="btn btn-sm {% if filter_mode == 'LAB' %}btn-primary-google{% else %}btn-secondary-google{% endif %} py-1 px-3">
                 Lab Mode
             </a>
@@ -71,6 +74,10 @@
                                 <span class="badge-mode mode-6040">
                                     <i class="fa-regular fa-file-lines"></i> 60-40
                                 </span>
+                            {% elif r.attainment_type == '50_50' %}
+                                <span class="badge-mode mode-5050">
+                                    <i class="fa-solid fa-graduation-cap"></i> 50-50
+                                </span>
                             {% else %}
                                 <span class="badge-mode mode-lab">
                                     <i class="fa-solid fa-flask"></i> LAB
@@ -93,9 +100,10 @@
                             <a href="{% url 'workflow_results' r.id %}" class="btn-icon-table me-1" title="View Results & Visualizations">
                                 <i class="fa-solid fa-chart-column"></i>
                             </a>
-                            <a href="{% url 'download_report_named' r.id r.clean_download_name %}" download="{{ r.clean_download_name }}" class="btn-icon-table" title="Download Excel (.xlsx)">
+                            <a href="{% if r.clean_download_name %}{% url 'download_report_named' r.id r.clean_download_name %}{% else %}{% url 'download_report' r.id %}{% endif %}" download="{{ r.clean_download_name|default:'report.xlsx' }}" class="btn-icon-table" title="Download Excel (.xlsx)">
                                 <i class="fa-solid fa-download"></i>
                             </a>
+
                         </td>
                     </tr>
                     {% endfor %}

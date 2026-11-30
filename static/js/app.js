@@ -112,19 +112,23 @@ document.addEventListener('DOMContentLoaded', () => {
     // 3. Mode Selection Interaction (select_mode.html)
     // ---------------------------------------------------------------
     const modeCards = document.querySelectorAll('.mode-selection-card[data-mode]');
-    const continueBtn = document.getElementById('btnContinueMode');
-    let selectedMode = null;
-
     if (modeCards.length > 0) {
         modeCards.forEach(card => {
-            card.addEventListener('click', () => {
+            card.addEventListener('click', (e) => {
+                const targetUrl = card.getAttribute('href');
+                if (targetUrl) {
+                    // Navigate directly to the selected mode workflow
+                    window.location.href = targetUrl;
+                    return;
+                }
                 modeCards.forEach(c => c.classList.remove('selected'));
                 card.classList.add('selected');
-                selectedMode = card.getAttribute('data-mode');
+                const selectedMode = card.getAttribute('data-mode');
 
                 const hiddenInput = document.getElementById('selectedModeInput');
                 if (hiddenInput) hiddenInput.value = selectedMode;
 
+                const continueBtn = document.getElementById('btnContinueMode');
                 if (continueBtn) {
                     continueBtn.removeAttribute('disabled');
                     continueBtn.classList.remove('opacity-50');
@@ -319,4 +323,30 @@ document.addEventListener('DOMContentLoaded', () => {
             });
         });
     }
+
+    // ---------------------------------------------------------------
+    // 7. Password Visibility Toggle
+    // ---------------------------------------------------------------
+    document.querySelectorAll('.password-toggle-btn').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+            e.preventDefault();
+            const group = btn.closest('.password-input-group');
+            if (!group) return;
+            const input = group.querySelector('input');
+            const icon = btn.querySelector('i');
+            if (!input || !icon) return;
+
+            if (input.type === 'password') {
+                input.type = 'text';
+                icon.className = 'fa-regular fa-eye-slash';
+                btn.setAttribute('aria-label', 'Hide password');
+                btn.setAttribute('title', 'Hide password');
+            } else {
+                input.type = 'password';
+                icon.className = 'fa-regular fa-eye';
+                btn.setAttribute('aria-label', 'Show password');
+                btn.setAttribute('title', 'Show password');
+            }
+        });
+    });
 });

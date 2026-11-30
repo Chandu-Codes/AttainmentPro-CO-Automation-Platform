@@ -49,6 +49,30 @@ def generate_lab_report(config_id, uploaded_file_id):
     output_path = os.path.join(output_dir, output_filename)
     write_output_excel(students, config, output_path)
     
+    # 4b. Generate ML Cohort Clustering & AI CQI Insights
+    co_simple = {
+        'CO1': attainments['CO1']['final'],
+        'CO2': attainments['CO2']['final'],
+        'CO3': attainments['CO3']['final'],
+        'CO4': attainments['CO4']['final'],
+        'CO5': attainments['CO5']['final'],
+    }
+    try:
+        from apps.ml_engine.ml_service import generate_comprehensive_ml_insights
+        from apps.ai_engine.cqi_generator import generate_cqi_action_plan
+        import logging
+        logger = logging.getLogger(__name__)
+        ml_insights = generate_comprehensive_ml_insights(students, mode='LAB', co_stats=co_simple)
+        ai_insights = generate_cqi_action_plan(
+            course_name=config.course_name,
+            course_code=config.course_code,
+            co_attainments=co_simple,
+            po_attainments=po_attainments
+        )
+    except Exception as e:
+        ml_insights = {}
+        ai_insights = {}
+
     # 5. Populate GeneratedReport ORM entry
     report_file_rel = os.path.join('reports', output_filename)
     
@@ -69,8 +93,11 @@ def generate_lab_report(config_id, uploaded_file_id):
                 'details': attainments,
             },
             'po_attainments': po_attainments,
+            'ml_insights': ml_insights,
+            'ai_insights': ai_insights,
         }
     )
+
     
     uploaded_file.status = 'completed'
     uploaded_file.save(update_fields=['status'])

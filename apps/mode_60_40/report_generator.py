@@ -562,6 +562,7 @@ def generate_report(input_file_path, config, output_path):
 
     return {
         'student_count': len(students),
+        'students': students,
         'co1_attainment': summary.get('co1_final', 0.0),
         'co2_attainment': summary.get('co2_final', 0.0),
         'co3_attainment': summary.get('co3_final', 0.0),
@@ -576,6 +577,8 @@ def generate_60_40_report(config_id, uploaded_file_id):
     """Unified pipeline orchestrator for 60-40 mode."""
     from apps.core.models import CourseConfig, UploadedFile, GeneratedReport, sanitize_filename
     from django.conf import settings
+    import logging
+    logger = logging.getLogger(__name__)
 
     config = CourseConfig.objects.get(pk=config_id)
     up_file = UploadedFile.objects.get(pk=uploaded_file_id)
@@ -593,6 +596,31 @@ def generate_60_40_report(config_id, uploaded_file_id):
     up_file.status = 'completed'
     up_file.save(update_fields=['student_count', 'status'])
 
+    co_attainments = {
+        'CO1': res['co1_attainment'],
+        'CO2': res['co2_attainment'],
+        'CO3': res['co3_attainment'],
+        'CO4': res['co4_attainment'],
+        'CO5': res['co5_attainment'],
+    }
+    po_attainments = res.get('po_attainments', {})
+
+    # Generate ML Cohort Clustering & AI CQI Insights
+    try:
+        from apps.ml_engine.ml_service import generate_comprehensive_ml_insights
+        from apps.ai_engine.cqi_generator import generate_cqi_action_plan
+        ml_insights = generate_comprehensive_ml_insights(res.get('students', []), mode='60_40', co_stats=co_attainments)
+        ai_insights = generate_cqi_action_plan(
+            course_name=config.course_name,
+            course_code=config.course_code,
+            co_attainments=co_attainments,
+            po_attainments=po_attainments
+        )
+    except Exception as e:
+        logger.warning("ML/AI insights generation encountered a non-fatal error: %s", e)
+        ml_insights = {}
+        ai_insights = {}
+
     rel_path = os.path.join('reports', output_filename)
     report, created = GeneratedReport.objects.update_or_create(
         uploaded_file=up_file,
@@ -601,14 +629,11 @@ def generate_60_40_report(config_id, uploaded_file_id):
             'course_config': config,
             'file': rel_path,
             'filename': f"{subject_label}.xlsx",
-            'co_attainments': {
-                'CO1': res['co1_attainment'],
-                'CO2': res['co2_attainment'],
-                'CO3': res['co3_attainment'],
-                'CO4': res['co4_attainment'],
-                'CO5': res['co5_attainment'],
-            },
-            'po_attainments': res.get('po_attainments', {}),
+            'co_attainments': co_attainments,
+            'po_attainments': po_attainments,
+            'ml_insights': ml_insights,
+            'ai_insights': ai_insights,
         }
     )
     return report
+

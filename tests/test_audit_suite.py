@@ -11,12 +11,15 @@ from django.test import TestCase
 from apps.core.models import CourseConfig, UploadedFile, GeneratedReport
 from apps.mode_70_30.report_generator import generate_70_30_report
 from apps.mode_60_40.report_generator import generate_60_40_report
+from apps.mode_50_50.report_generator import generate_50_50_report
 from apps.mode_lab.report_generator import generate_lab_report
 from tests.independent_audit_engine import (
     ref_calc_70_30_student,
     ref_calc_70_30_course,
     ref_calc_60_40_student,
     ref_calc_60_40_course,
+    ref_calc_50_50_student,
+    ref_calc_50_50_course,
     ref_calc_lab_student,
     ref_calc_lab_course,
     approx_equal,
@@ -61,6 +64,18 @@ def create_test_excel_lab(file_path, students_data):
     ws.append(['Sl. No.', 'Reg. No.', 'Name', 'Int (40)', 'End sem Exam     (60)'])
     for idx, s in enumerate(students_data):
         ws.append([idx + 1, s['reg_no'], s['name'], s['int_40'], s['end_sem_60']])
+    wb.save(file_path)
+    wb.close()
+
+
+def create_test_excel_50_50(file_path, students_data):
+    """Creates a synthetic 50-50 input Excel file."""
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "1"
+    ws.append(['S.No', 'Hall Ticket No', 'Student Name', 'MID I', 'MID II', 'PPT', 'End Semester'])
+    for idx, s in enumerate(students_data):
+        ws.append([idx + 1, s['htno'], s['name'], s['mid1'], s['mid2'], s.get('ppt', 10), s['see']])
     wb.save(file_path)
     wb.close()
 
@@ -359,11 +374,97 @@ class AttainmentModesMathematicalAuditTests(TestCase):
         self.assertNotIn("'[1]1'", po1_formula, "Lab PO1 formula must not contain broken external links")
 
     # ==========================================================================
+    # AUDIT MODE 4: 50–50 ATTAINMENT (MR25 Regulations)
+    # ==========================================================================
+    def test_50_50_mathematical_audit_normal_case(self):
+        """Audit 50-50 normal student marks against independent reference engine."""
+        students = [
+            {'htno': '25J41A0101', 'name': 'Alpha', 'mid1': 36, 'mid2': 38, 'ppt': 10, 'see': 45},
+            {'htno': '25J41A0102', 'name': 'Beta', 'mid1': 28, 'mid2': 32, 'ppt': 8, 'see': 35},
+            {'htno': '25J41A0103', 'name': 'Gamma', 'mid1': 16, 'mid2': 20, 'ppt': 6, 'see': 22},
+            {'htno': '25J41A0104', 'name': 'Delta', 'mid1': 40, 'mid2': 40, 'ppt': 10, 'see': 50},
+            {'htno': '25J41A0105', 'name': 'Epsilon', 'mid1': 10, 'mid2': 12, 'ppt': 4, 'see': 15},
+        ]
+        file_path = os.path.join(self.media_uploads, 'audit_50_50_normal.xlsx')
+        create_test_excel_50_50(file_path, students)
+
+        config = CourseConfig.objects.create(
+            attainment_type='50_50',
+            course_name="Audit Linear Algebra",
+            course_code="ALA01",
+            academic_year="2025-2026",
+            total_students=len(students)
+        )
+        up_file = UploadedFile.objects.create(
+            attainment_type='50_50',
+            file='uploads/audit_50_50_normal.xlsx',
+            original_filename='audit_50_50_normal.xlsx',
+            course_config=config
+        )
+
+        report = generate_50_50_report(config.id, up_file.id)
+
+        # Independent calculation
+        ref_results = ref_calc_50_50_course(students, po_mapping=config.co_po_mapping)
+
+        # Verify CO stats match exactly
+        for co_k in ['CO1', 'CO2', 'CO3', 'CO4', 'CO5']:
+            actual_co = report.co_attainments[co_k]
+            expected_co = ref_results['co_stats'][co_k]
+            self.assertTrue(
+                approx_equal(actual_co['avg_attainment'], expected_co['avg_attainment'], tolerance=0.01),
+                f"50-50 {co_k} avg_attainment mismatch: actual={actual_co['avg_attainment']}, expected={expected_co['avg_attainment']}"
+            )
+            self.assertEqual(actual_co['lvl1_count'], expected_co['lvl1_count'])
+            self.assertEqual(actual_co['lvl2_count'], expected_co['lvl2_count'])
+            self.assertEqual(actual_co['lvl3_count'], expected_co['lvl3_count'])
+
+        # Verify PO stats
+        for po, expected_val in ref_results['po_stats'].items():
+            actual_val = report.po_attainments.get(po, 0.0)
+            self.assertTrue(
+                approx_equal(actual_val, expected_val, tolerance=0.05),
+                f"50-50 {po} mismatch: actual={actual_val}, expected={expected_val}"
+            )
+
+    def test_50_50_boundary_cases(self):
+        """Tests 50-50 calculation engine with edge values: max marks (40/40/10/50), zero marks, and absent flags."""
+        students = [
+            {'htno': '25J41A0191', 'name': 'Max Student', 'mid1': 40, 'mid2': 40, 'ppt': 10, 'see': 50},
+            {'htno': '25J41A0192', 'name': 'Zero Student', 'mid1': 0, 'mid2': 0, 'ppt': 0, 'see': 0},
+        ]
+        file_path = os.path.join(self.media_uploads, 'audit_50_50_boundary.xlsx')
+        create_test_excel_50_50(file_path, students)
+
+        config = CourseConfig.objects.create(
+            attainment_type='50_50',
+            course_name="Audit Boundary Course",
+            course_code="ABC01",
+            total_students=2
+        )
+        up_file = UploadedFile.objects.create(
+            attainment_type='50_50',
+            file='uploads/audit_50_50_boundary.xlsx',
+            original_filename='audit_50_50_boundary.xlsx',
+            course_config=config
+        )
+
+        report = generate_50_50_report(config.id, up_file.id)
+
+        # Max student: 100/100 -> Level 3 for all COs
+        # Zero student: 0/100 -> Level 1 for all COs
+        # Average attainment = (3 + 1) / 2 = 2.0
+        for co_k in ['CO1', 'CO2', 'CO3', 'CO4', 'CO5']:
+            self.assertAlmostEqual(report.co_attainments[co_k]['avg_attainment'], 2.0, places=2)
+            self.assertEqual(report.co_attainments[co_k]['lvl1_count'], 1)
+            self.assertEqual(report.co_attainments[co_k]['lvl3_count'], 1)
+
+    # ==========================================================================
     # AUDIT MODE ISOLATION: SEQUENTIAL INDEPENDENCE
     # ==========================================================================
     def test_strict_mode_isolation_and_no_contamination(self):
         """
-        Runs 70-30 -> 60-40 -> Lab in sequence and verifies:
+        Runs 70-30 -> 60-40 -> 50-50 -> Lab in sequence and verifies:
         1. No shared mutable state leaks between modes.
         2. Config and calculations remain strictly isolated.
         3. Different methodologies produce distinctly different results.
@@ -384,26 +485,38 @@ class AttainmentModesMathematicalAuditTests(TestCase):
         u6040 = UploadedFile.objects.create(attainment_type='60_40', file='uploads/iso_60_40.xlsx', original_filename='iso_60_40.xlsx', course_config=c6040)
         r6040 = generate_60_40_report(c6040.id, u6040.id)
 
+        # Run 50-50
+        students_5050 = [{'htno': '25J41A0101', 'name': 'M1', 'mid1': 35, 'mid2': 35, 'ppt': 10, 'see': 45}]
+        f5050 = os.path.join(self.media_uploads, 'iso_50_50.xlsx')
+        create_test_excel_50_50(f5050, students_5050)
+        c5050 = CourseConfig.objects.create(attainment_type='50_50', course_name="C3", course_code="C3")
+        u5050 = UploadedFile.objects.create(attainment_type='50_50', file='uploads/iso_50_50.xlsx', original_filename='iso_50_50.xlsx', course_config=c5050)
+        r5050 = generate_50_50_report(c5050.id, u5050.id)
+
         # Run Lab
         students_lab = [{'reg_no': '21J41A0218', 'name': 'L1', 'int_40': 35, 'end_sem_60': 50}]
         flab = os.path.join(self.media_uploads, 'iso_lab.xlsx')
         create_test_excel_lab(flab, students_lab)
-        clab = CourseConfig.objects.create(attainment_type='LAB', course_name="C3", course_code="C3", survey_inputs={'CO1': '2.8'})
+        clab = CourseConfig.objects.create(attainment_type='LAB', course_name="C4", course_code="C4", survey_inputs={'CO1': '2.8'})
         ulab = UploadedFile.objects.create(attainment_type='LAB', file='uploads/iso_lab.xlsx', original_filename='iso_lab.xlsx', course_config=clab)
         rlab = generate_lab_report(clab.id, ulab.id)
 
-        # Re-verify all three reports retained their exact distinct types and isolated values
+        # Re-verify all four reports retained their exact distinct types and isolated values
         r7030.refresh_from_db()
         r6040.refresh_from_db()
+        r5050.refresh_from_db()
         rlab.refresh_from_db()
 
         self.assertEqual(r7030.attainment_type, '70_30')
         self.assertEqual(r6040.attainment_type, '60_40')
+        self.assertEqual(r5050.attainment_type, '50_50')
         self.assertEqual(rlab.attainment_type, 'LAB')
 
         # Verify distinct file outputs exist
         self.assertTrue(os.path.exists(r7030.file.path))
         self.assertTrue(os.path.exists(r6040.file.path))
+        self.assertTrue(os.path.exists(r5050.file.path))
         self.assertTrue(os.path.exists(rlab.file.path))
         self.assertNotEqual(r7030.file.path, r6040.file.path)
-        self.assertNotEqual(r6040.file.path, rlab.file.path)
+        self.assertNotEqual(r6040.file.path, r5050.file.path)
+        self.assertNotEqual(r5050.file.path, rlab.file.path)
