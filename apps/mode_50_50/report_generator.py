@@ -34,7 +34,13 @@ def generate_50_50_report(config_id, uploaded_file_id, exact_match=True):
 
     # 1. Parse Excel
     input_path = up_file.file.path
-    parsed_data = parse_input_book_50_50(input_path)
+    target_code = config.course_code if config.course_code and config.course_code != 'A1101' else None
+    target_name = config.course_name if config.course_name and config.course_name != 'Linear Algebra and Calculus' else None
+    parsed_data = parse_input_book_50_50(
+        input_path,
+        target_course_code=target_code,
+        target_course_name=target_name
+    )
     students = parsed_data["students"]
 
     # Synchronize metadata from input Excel if available
@@ -42,10 +48,10 @@ def generate_50_50_report(config_id, uploaded_file_id, exact_match=True):
     update_fields = ['total_students']
     config.total_students = parsed_data.get("student_strength", len(students))
 
-    if meta.get("course_name"):
+    if meta.get("course_name") and (not config.course_name or config.course_name in ('Course', 'Linear Algebra and Calculus')):
         config.course_name = meta["course_name"]
         update_fields.append("course_name")
-    if meta.get("course_code"):
+    if meta.get("course_code") and (not config.course_code or config.course_code == 'A1101'):
         config.course_code = meta["course_code"]
         update_fields.append("course_code")
     if meta.get("academic_year"):

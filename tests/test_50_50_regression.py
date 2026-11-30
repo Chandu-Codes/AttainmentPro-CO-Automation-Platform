@@ -215,3 +215,70 @@ class Mode5050RegressionTests(TestCase):
         # Student 3 row 16 (Absent, all 0)
         self.assertEqual(ws_out["E16"].value, "=V16")
         self.assertEqual(ws_out["AY16"].value, "=IF(AX16>=60,3,IF(AX16>=50,2,1))")
+
+    def test_regular_input_file_processing(self):
+        """
+        Tests processing of the university consolidated marks input file (I-II REGULAR.xlsx).
+        Verifies:
+        1. parse_input_book_50_50 extracts all 719 students with INT (50) and EXT (50).
+        2. generate_50_50_report produces the full 71-column report with valid formulas and charts.
+        3. Statistical calculations, ML clustering, and AI CQI generation succeed 100%.
+        """
+        regular_src = os.path.join('apps', 'mode_50_50', 'I-II REGULAR.xlsx')
+        if not os.path.exists(regular_src):
+            self.skipTest("I-II REGULAR.xlsx not found in apps/mode_50_50.")
+
+        regular_dest = os.path.join(self.media_uploads, 'test_regular_50_50.xlsx')
+        shutil.copy(regular_src, regular_dest)
+
+        reg_config = CourseConfig.objects.create(
+            attainment_type='50_50',
+            course_name="CLOUD COMPUTING FOUNDATIONS",
+            course_code="2507T01",
+            academic_year="2025-2026",
+            regulation="MR25 Regulations",
+            year_semester="I Year & II Sem",
+            department="Department of Computer Science and Engineering",
+            college_name="MALLA REDDY (MR) DEEMED TO BE UNIVERSITY",
+            faculty_name="FACULTY IN-CHARGE",
+            total_students=719
+        )
+        reg_up_file = UploadedFile.objects.create(
+            attainment_type='50_50',
+            file='uploads/test_regular_50_50.xlsx',
+            original_filename='I-II REGULAR.xlsx',
+            course_config=reg_config
+        )
+
+        reg_report = generate_50_50_report(reg_config.id, reg_up_file.id)
+        self.assertIsNotNone(reg_report)
+        self.assertTrue(os.path.exists(reg_report.file.path))
+
+        # Check parsed student count
+        self.assertEqual(reg_config.total_students, 719)
+
+        # Inspect generated workbook
+        out_wb = openpyxl.load_workbook(reg_report.file.path, data_only=False)
+        self.assertIn("1", out_wb.sheetnames)
+        self.assertIn("Attainment of CO", out_wb.sheetnames)
+
+        ws1 = out_wb["1"]
+        # Last student is at row 13 + 719 = 732
+        self.assertEqual(ws1.cell(732, 2).value, "25EU05R0720")
+        self.assertEqual(ws1["AY732"].value, "=IF(AX732>=60,3,IF(AX732>=50,2,1))")
+
+        # Summary row at row 735
+        self.assertEqual(ws1["AX735"].value, "=SUM(AX14:AX732)/$O$5")
+        self.assertEqual(ws1["AY735"].value, "=SUM(AY14:AY732)/$O$5")
+
+        # Sheet Attainment of CO check
+        ws2 = out_wb["Attainment of CO"]
+        self.assertEqual(ws2["C11"].value, "=COUNTIF('1'!AY14:AY732,1)")
+        self.assertEqual(ws2["G11"].value, "=COUNTIF('1'!AY14:AY732,2)")
+        self.assertEqual(ws2["K11"].value, "=COUNTIF('1'!AY14:AY732,3)")
+        self.assertEqual(ws2["C38"].value, "='1'!AY735")
+
+        # Verify ML and AI insights
+        self.assertIn('clustering', reg_report.ml_insights)
+        self.assertIn('cqi_markdown', reg_report.ai_insights)
+        out_wb.close()

@@ -572,7 +572,11 @@ def workflow_results(request, report_id):
                     students, _ = read_input_file(file_path)
                 elif report.attainment_type == '50_50':
                     from apps.mode_50_50.excel_reader import parse_input_book_50_50
-                    parsed = parse_input_book_50_50(file_path)
+                    parsed = parse_input_book_50_50(
+                        file_path,
+                        target_course_code=config.course_code,
+                        target_course_name=config.course_name
+                    )
                     students = parsed.get('students', [])
                 elif report.attainment_type == 'LAB':
                     from apps.mode_lab.excel_reader import read_input_excel
