@@ -1,7 +1,9 @@
+import re
 import openpyxl
 from openpyxl.styles import Font, Alignment, PatternFill, Border, Side
 from openpyxl.chart import BarChart, Reference, Series
 from openpyxl.chart.series import SeriesLabel
+from openpyxl.utils import column_index_from_string, get_column_letter
 import apps.core.excel_utils
 from .calc_engine import (
     MID1_Q_MAX,
@@ -56,6 +58,39 @@ def write_excel_report_50_50(config, students, output_path, exact_match=True):
     N = len(students)
     LAST_ROW = 13 + N
     summary_row = LAST_ROW + 3
+
+    has_student_names = any(bool(str(s.get('student_name') or '').strip()) for s in students)
+    max_table_col = 71 if has_student_names else 70
+
+    def _col_idx(base_idx):
+        if has_student_names or base_idx < 4:
+            return base_idx
+        return base_idx - 1
+
+    def _col_let(base_letter):
+        if has_student_names:
+            return base_letter
+        idx = column_index_from_string(base_letter)
+        return get_column_letter(_col_idx(idx))
+
+    def _shift_coord(coord):
+        if has_student_names:
+            return coord
+        m = re.match(r'^([A-Z]+)(\d+)$', coord)
+        if not m:
+            return coord
+        return f"{_col_let(m.group(1))}{m.group(2)}"
+
+    def _rng(base_rng):
+        if has_student_names:
+            return base_rng
+        parts = base_rng.split(':')
+        return ':'.join(_shift_coord(p) for p in parts)
+
+    def _f(formula_str):
+        if has_student_names:
+            return formula_str
+        return re.sub(r'(?<!\$)\b([A-Z]{1,2})(\d+)\b', lambda m: f"{_col_let(m.group(1))}{m.group(2)}", formula_str)
 
     # Common Stylings
     font_title = Font(name="Times New Roman", size=11, bold=True)
@@ -141,13 +176,15 @@ def write_excel_report_50_50(config, students, output_path, exact_match=True):
 
     # 3. Header Row 8
     sheet1.row_dimensions[8].height = 15.75
-    sheet1.merge_cells("K8:AN8")
-    sheet1["K8"] = "Continuous Internal Evaluation (CIE)"
-    style_range(sheet1, "K8:AN8", font=font_header_sm, alignment=align_center, border=border_thin)
+    cie_rng = _rng("K8:AN8")
+    sheet1.merge_cells(cie_rng)
+    sheet1[cie_rng.split(':')[0]] = "Continuous Internal Evaluation (CIE)"
+    style_range(sheet1, cie_rng, font=font_header_sm, alignment=align_center, border=border_thin)
 
-    sheet1.merge_cells("AO8:AT8")
-    sheet1["AO8"] = "Semester End Examination (SEE)"
-    style_range(sheet1, "AO8:AT8", font=font_header_sm, alignment=align_center, border=border_thin)
+    see_rng = _rng("AO8:AT8")
+    sheet1.merge_cells(see_rng)
+    sheet1[see_rng.split(':')[0]] = "Semester End Examination (SEE)"
+    style_range(sheet1, see_rng, font=font_header_sm, alignment=align_center, border=border_thin)
 
     co_ranges_r8 = [
         ("AU8:AY8", "CO1"),
@@ -156,7 +193,8 @@ def write_excel_report_50_50(config, students, output_path, exact_match=True):
         ("BJ8:BN8", "CO4"),
         ("BO8:BS8", "CO5"),
     ]
-    for rng, label in co_ranges_r8:
+    for base_rng, label in co_ranges_r8:
+        rng = _rng(base_rng)
         sheet1.merge_cells(rng)
         sheet1[rng.split(':')[0]] = label
         style_range(sheet1, rng, font=font_header_sm, alignment=align_center, border=border_thin)
@@ -166,7 +204,10 @@ def write_excel_report_50_50(config, students, output_path, exact_match=True):
     col_headers_r9 = [
         ("A9:A12", "S. No"),
         ("B9:B12", "Hall Ticket.No"),
-        ("C9:C12", "Student Name"),
+    ]
+    if has_student_names:
+        col_headers_r9.append(("C9:C12", "Student Name"))
+    col_headers_r9.extend([
         ("D9:D12", "Average of MID I and MID II"),
         ("E9:E12", "MID I"),
         ("F9:F12", "MID II"),
@@ -182,8 +223,9 @@ def write_excel_report_50_50(config, students, output_path, exact_match=True):
         ("AN9:AN12", "TM"),
         ("AO9:AS10", "PART A (50 M)"),
         ("AT9:AT12", "TM"),
-    ]
-    for rng, label in col_headers_r9:
+    ])
+    for base_rng, label in col_headers_r9:
+        rng = _rng(base_rng)
         sheet1.merge_cells(rng)
         sheet1[rng.split(':')[0]] = label
         style_range(sheet1, rng, font=font_header_sm, alignment=align_center, border=border_thin)
@@ -196,7 +238,8 @@ def write_excel_report_50_50(config, students, output_path, exact_match=True):
         ("BJ", "MID"), ("BK", "PPT"), ("BL", "SEE"), ("BM", "TS"), ("BN", "AW"),
         ("BO", "MID"), ("BP", "PPT"), ("BQ", "SEE"), ("BR", "TS"), ("BS", "AW"),
     ]
-    for col_l, label in co_sub_cols:
+    for base_col_l, label in co_sub_cols:
+        col_l = _col_let(base_col_l)
         rng = f"{col_l}9:{col_l}12"
         sheet1.merge_cells(rng)
         sheet1[f"{col_l}9"] = label
@@ -212,7 +255,8 @@ def write_excel_report_50_50(config, students, output_path, exact_match=True):
         ("Z10:AD10", "Subjective (25 M)"),
         ("AE10:AG10", "Assignment (5M)  "),
     ]
-    for rng, label in r10_merges:
+    for base_rng, label in r10_merges:
+        rng = _rng(base_rng)
         sheet1.merge_cells(rng)
         sheet1[rng.split(':')[0]] = label
         style_range(sheet1, rng, font=font_header_sm, alignment=align_center, border=border_thin)
@@ -228,7 +272,8 @@ def write_excel_report_50_50(config, students, output_path, exact_match=True):
         "AE11": "1", "AF11": "2,3", "AG11": "4,5",
         "AO11": "Q1 OR Q2", "AP11": "Q3 OR Q4", "AQ11": "Q5 OR Q6", "AR11": "Q7 OR Q8", "AS11": "Q9 OR Q10"
     }
-    for cell_id, label in r11_headers.items():
+    for base_cell_id, label in r11_headers.items():
+        cell_id = _shift_coord(base_cell_id)
         sheet1[cell_id] = label
         sheet1[cell_id].font = font_header_sm
         sheet1[cell_id].alignment = align_center
@@ -246,7 +291,8 @@ def write_excel_report_50_50(config, students, output_path, exact_match=True):
         "AI12": "CO1", "AJ12": "CO2", "AK12": "CO3", "AL12": "CO4", "AM12": "CO5",
         "AO12": "CO1", "AP12": "CO2", "AQ12": "CO3", "AR12": "CO4", "AS12": "CO5"
     }
-    for cell_id, label in r12_headers.items():
+    for base_cell_id, label in r12_headers.items():
+        cell_id = _shift_coord(base_cell_id)
         sheet1[cell_id] = label
         sheet1[cell_id].font = font_header_sm
         sheet1[cell_id].alignment = align_center
@@ -254,43 +300,43 @@ def write_excel_report_50_50(config, students, output_path, exact_match=True):
 
     # 8. Max Marks Row 13
     sheet1.row_dimensions[13].height = 15.0
-    sheet1["D13"] = 40
-    sheet1["E13"] = 40
-    sheet1["F13"] = 40
-    sheet1["G13"] = "=ROUND(AVERAGE(E13,F13),0)"
-    cache1["G13"] = 40
-    sheet1["H13"] = 10
-    sheet1["I13"] = "=G13+H13"
-    cache1["I13"] = 50
-    sheet1["J13"] = 50
+    sheet1[_shift_coord("D13")] = 40
+    sheet1[_shift_coord("E13")] = 40
+    sheet1[_shift_coord("F13")] = 40
+    sheet1[_shift_coord("G13")] = _f("=ROUND(AVERAGE(E13,F13),0)")
+    cache1[_shift_coord("G13")] = 40
+    sheet1[_shift_coord("H13")] = 10
+    sheet1[_shift_coord("I13")] = _f("=G13+H13")
+    cache1[_shift_coord("I13")] = 50
+    sheet1[_shift_coord("J13")] = 50
 
     for idx, m_val in enumerate(MID1_Q_MAX):
-        c_l = openpyxl.utils.get_column_letter(11 + idx)
+        c_l = get_column_letter(_col_idx(11 + idx))
         sheet1[f"{c_l}13"] = m_val
 
-    sheet1["V13"] = "=SUM(K13:U13)"
-    cache1["V13"] = 40
+    sheet1[_shift_coord("V13")] = _f("=SUM(K13:U13)")
+    cache1[_shift_coord("V13")] = 40
 
     for idx, m_val in enumerate(MID2_Q_MAX):
-        c_l = openpyxl.utils.get_column_letter(23 + idx)
+        c_l = get_column_letter(_col_idx(23 + idx))
         sheet1[f"{c_l}13"] = m_val
 
-    sheet1["AH13"] = "=SUM(W13:AG13)"
-    cache1["AH13"] = 40
+    sheet1[_shift_coord("AH13")] = _f("=SUM(W13:AG13)")
+    cache1[_shift_coord("AH13")] = 40
 
     for idx, m_val in enumerate(PPT_Q_MAX):
-        c_l = openpyxl.utils.get_column_letter(35 + idx)
+        c_l = get_column_letter(_col_idx(35 + idx))
         sheet1[f"{c_l}13"] = m_val
 
-    sheet1["AN13"] = "=SUM(AI13:AM13)"
-    cache1["AN13"] = 10
+    sheet1[_shift_coord("AN13")] = _f("=SUM(AI13:AM13)")
+    cache1[_shift_coord("AN13")] = 10
 
     for idx, m_val in enumerate(SEE_Q_MAX):
-        c_l = openpyxl.utils.get_column_letter(41 + idx)
+        c_l = get_column_letter(_col_idx(41 + idx))
         sheet1[f"{c_l}13"] = m_val
 
-    sheet1["AT13"] = "=SUM(AO13:AS13)"
-    cache1["AT13"] = 50
+    sheet1[_shift_coord("AT13")] = _f("=SUM(AO13:AS13)")
+    cache1[_shift_coord("AT13")] = 50
 
     # Row 13 CO Max values & formulas
     co_r13_formulas = [
@@ -324,11 +370,12 @@ def write_excel_report_50_50(config, students, output_path, exact_match=True):
         ("BR13", "=ROUND((BO13/16)*40+(BP13/2)*10+(BQ13/10)*50,0)", 100),
         ("BS13", "=IF(BR13>=60,3,IF(BR13>=50,2,1))", 3),
     ]
-    for cell_id, formula_str, val in co_r13_formulas:
-        sheet1[cell_id] = formula_str
+    for base_cell_id, formula_str, val in co_r13_formulas:
+        cell_id = _shift_coord(base_cell_id)
+        sheet1[cell_id] = _f(formula_str)
         cache1[cell_id] = val
 
-    for c in range(1, 72):
+    for c in range(1, max_table_col + 1):
         cell = sheet1.cell(13, c)
         cell.font = font_header_md
         cell.alignment = align_center
@@ -341,78 +388,79 @@ def write_excel_report_50_50(config, students, output_path, exact_match=True):
 
         sheet1.cell(r, 1, idx + 1).alignment = align_center
         sheet1.cell(r, 2, s['hall_ticket_no']).alignment = align_center
-        sheet1.cell(r, 3, s.get('student_name', '')).alignment = align_left
+        if has_student_names:
+            sheet1.cell(r, 3, s.get('student_name', '')).alignment = align_left
 
-        sheet1.cell(r, 4, f"=G{r}").alignment = align_center
-        sheet1.cell(r, 5, f"=V{r}").alignment = align_center
-        sheet1.cell(r, 6, f"=AH{r}").alignment = align_center
-        sheet1.cell(r, 7, f"=ROUND(AVERAGE(E{r},F{r}),0)").alignment = align_center
-        sheet1.cell(r, 8, f"=AN{r}").alignment = align_center
-        sheet1.cell(r, 9, f"=G{r}+H{r}").alignment = align_center
-        sheet1.cell(r, 10, f"=AT{r}").alignment = align_center
+        sheet1.cell(r, _col_idx(4), _f(f"=G{r}")).alignment = align_center
+        sheet1.cell(r, _col_idx(5), _f(f"=V{r}")).alignment = align_center
+        sheet1.cell(r, _col_idx(6), _f(f"=AH{r}")).alignment = align_center
+        sheet1.cell(r, _col_idx(7), _f(f"=ROUND(AVERAGE(E{r},F{r}),0)")).alignment = align_center
+        sheet1.cell(r, _col_idx(8), _f(f"=AN{r}")).alignment = align_center
+        sheet1.cell(r, _col_idx(9), _f(f"=G{r}+H{r}")).alignment = align_center
+        sheet1.cell(r, _col_idx(10), _f(f"=AT{r}")).alignment = align_center
 
         m1_q = s['mid1_q_wise']
         m2_q = s['mid2_q_wise']
         ppt_q = s['ppt_q_wise']
         see_q = s['see_q_wise']
 
-        # MID I question cells (cols 11 to 21, K to U)
+        # MID I question cells (base cols 11 to 21, K to U)
         for q_i, q_val in enumerate(m1_q):
-            sheet1.cell(r, 11 + q_i, q_val).alignment = align_center
-        sheet1.cell(r, 22, f"=SUM(K{r}:U{r})").alignment = align_center
+            sheet1.cell(r, _col_idx(11 + q_i), q_val).alignment = align_center
+        sheet1.cell(r, _col_idx(22), _f(f"=SUM(K{r}:U{r})")).alignment = align_center
 
-        # MID II question cells (cols 23 to 33, W to AG)
+        # MID II question cells (base cols 23 to 33, W to AG)
         for q_i, q_val in enumerate(m2_q):
-            sheet1.cell(r, 23 + q_i, q_val).alignment = align_center
-        sheet1.cell(r, 34, f"=SUM(W{r}:AG{r})").alignment = align_center
+            sheet1.cell(r, _col_idx(23 + q_i), q_val).alignment = align_center
+        sheet1.cell(r, _col_idx(34), _f(f"=SUM(W{r}:AG{r})")).alignment = align_center
 
-        # PPT cells (cols 35 to 39, AI to AM)
+        # PPT cells (base cols 35 to 39, AI to AM)
         for q_i, q_val in enumerate(ppt_q):
-            sheet1.cell(r, 35 + q_i, q_val).alignment = align_center
-        sheet1.cell(r, 40, f"=SUM(AI{r}:AM{r})").alignment = align_center
+            sheet1.cell(r, _col_idx(35 + q_i), q_val).alignment = align_center
+        sheet1.cell(r, _col_idx(40), _f(f"=SUM(AI{r}:AM{r})")).alignment = align_center
 
-        # SEE cells (cols 41 to 45, AO to AS)
+        # SEE cells (base cols 41 to 45, AO to AS)
         for q_i, q_val in enumerate(see_q):
-            sheet1.cell(r, 41 + q_i, q_val).alignment = align_center
-        sheet1.cell(r, 46, f"=SUM(AO{r}:AS{r})").alignment = align_center
+            sheet1.cell(r, _col_idx(41 + q_i), q_val).alignment = align_center
+        sheet1.cell(r, _col_idx(46), _f(f"=SUM(AO{r}:AS{r})")).alignment = align_center
 
-        # CO1 cells (cols 47 to 51, AU to AY)
-        sheet1.cell(r, 47, f"=K{r}+N{r}+O{r}+S{r}").alignment = align_center
-        sheet1.cell(r, 48, f"=AI{r}").alignment = align_center
-        sheet1.cell(r, 49, f"=AO{r}").alignment = align_center
-        sheet1.cell(r, 50, f"=ROUND((AU{r}/16)*40+(AV{r}/2)*10+(AW{r}/10)*50,0)").alignment = align_center
-        sheet1.cell(r, 51, f"=IF(AX{r}>=60,3,IF(AX{r}>=50,2,1))").alignment = align_center
+        # CO1 cells (base cols 47 to 51, AU to AY)
+        sheet1.cell(r, _col_idx(47), _f(f"=K{r}+N{r}+O{r}+S{r}")).alignment = align_center
+        sheet1.cell(r, _col_idx(48), _f(f"=AI{r}")).alignment = align_center
+        sheet1.cell(r, _col_idx(49), _f(f"=AO{r}")).alignment = align_center
+        sheet1.cell(r, _col_idx(50), _f(f"=ROUND((AU{r}/16)*40+(AV{r}/2)*10+(AW{r}/10)*50,0)")).alignment = align_center
+        sheet1.cell(r, _col_idx(51), _f(f"=IF(AX{r}>=60,3,IF(AX{r}>=50,2,1))")).alignment = align_center
 
-        # CO2 cells (cols 52 to 56, AZ to BD)
-        sheet1.cell(r, 52, f"=L{r}+P{r}+Q{r}+T{r}").alignment = align_center
-        sheet1.cell(r, 53, f"=AJ{r}").alignment = align_center
-        sheet1.cell(r, 54, f"=AP{r}").alignment = align_center
-        sheet1.cell(r, 55, f"=ROUND((AZ{r}/16)*40+(BA{r}/2)*10+(BB{r}/10)*50,0)").alignment = align_center
-        sheet1.cell(r, 56, f"=IF(BC{r}>=60,3,IF(BC{r}>=50,2,1))").alignment = align_center
+        # CO2 cells (base cols 52 to 56, AZ to BD)
+        sheet1.cell(r, _col_idx(52), _f(f"=L{r}+P{r}+Q{r}+T{r}")).alignment = align_center
+        sheet1.cell(r, _col_idx(53), _f(f"=AJ{r}")).alignment = align_center
+        sheet1.cell(r, _col_idx(54), _f(f"=AP{r}")).alignment = align_center
+        sheet1.cell(r, _col_idx(55), _f(f"=ROUND((AZ{r}/16)*40+(BA{r}/2)*10+(BB{r}/10)*50,0)")).alignment = align_center
+        sheet1.cell(r, _col_idx(56), _f(f"=IF(BC{r}>=60,3,IF(BC{r}>=50,2,1))")).alignment = align_center
 
-        # CO3 cells (cols 57 to 61, BE to BI)
-        sheet1.cell(r, 57, f"=M{r}+R{r}+U{r}+W{r}+Z{r}+AE{r}").alignment = align_center
-        sheet1.cell(r, 58, f"=AK{r}").alignment = align_center
-        sheet1.cell(r, 59, f"=AQ{r}").alignment = align_center
-        sheet1.cell(r, 60, f"=ROUND((BE{r}/16)*40+(BF{r}/2)*10+(BG{r}/10)*50,0)").alignment = align_center
-        sheet1.cell(r, 61, f"=IF(BH{r}>=60,3,IF(BH{r}>=50,2,1))").alignment = align_center
+        # CO3 cells (base cols 57 to 61, BE to BI)
+        sheet1.cell(r, _col_idx(57), _f(f"=M{r}+R{r}+U{r}+W{r}+Z{r}+AE{r}")).alignment = align_center
+        sheet1.cell(r, _col_idx(58), _f(f"=AK{r}")).alignment = align_center
+        sheet1.cell(r, _col_idx(59), _f(f"=AQ{r}")).alignment = align_center
+        sheet1.cell(r, _col_idx(60), _f(f"=ROUND((BE{r}/16)*40+(BF{r}/2)*10+(BG{r}/10)*50,0)")).alignment = align_center
+        sheet1.cell(r, _col_idx(61), _f(f"=IF(BH{r}>=60,3,IF(BH{r}>=50,2,1))")).alignment = align_center
 
-        # CO4 cells (cols 62 to 66, BJ to BN)
-        sheet1.cell(r, 62, f"=X{r}+AA{r}+AB{r}+AF{r}").alignment = align_center
-        sheet1.cell(r, 63, f"=AL{r}").alignment = align_center
-        sheet1.cell(r, 64, f"=AR{r}").alignment = align_center
-        sheet1.cell(r, 65, f"=ROUND((BJ{r}/16)*40+(BK{r}/2)*10+(BL{r}/10)*50,0)").alignment = align_center
-        sheet1.cell(r, 66, f"=IF(BM{r}>=60,3,IF(BM{r}>=50,2,1))").alignment = align_center
+        # CO4 cells (base cols 62 to 66, BJ to BN)
+        sheet1.cell(r, _col_idx(62), _f(f"=X{r}+AA{r}+AB{r}+AF{r}")).alignment = align_center
+        sheet1.cell(r, _col_idx(63), _f(f"=AL{r}")).alignment = align_center
+        sheet1.cell(r, _col_idx(64), _f(f"=AR{r}")).alignment = align_center
+        sheet1.cell(r, _col_idx(65), _f(f"=ROUND((BJ{r}/16)*40+(BK{r}/2)*10+(BL{r}/10)*50,0)")).alignment = align_center
+        sheet1.cell(r, _col_idx(66), _f(f"=IF(BM{r}>=60,3,IF(BM{r}>=50,2,1))")).alignment = align_center
 
-        # CO5 cells (cols 67 to 71, BO to BS)
-        sheet1.cell(r, 67, f"=Y{r}+AC{r}+AD{r}+AG{r}").alignment = align_center
-        sheet1.cell(r, 68, f"=AM{r}").alignment = align_center
-        sheet1.cell(r, 69, f"=AS{r}").alignment = align_center
-        sheet1.cell(r, 70, f"=ROUND((BO{r}/16)*40+(BP{r}/2)*10+(BQ{r}/10)*50,0)").alignment = align_center
-        sheet1.cell(r, 71, f"=IF(BR{r}>=60,3,IF(BR{r}>=50,2,1))").alignment = align_center
+        # CO5 cells (base cols 67 to 71, BO to BS)
+        sheet1.cell(r, _col_idx(67), _f(f"=Y{r}+AC{r}+AD{r}+AG{r}")).alignment = align_center
+        sheet1.cell(r, _col_idx(68), _f(f"=AM{r}")).alignment = align_center
+        sheet1.cell(r, _col_idx(69), _f(f"=AS{r}")).alignment = align_center
+        sheet1.cell(r, _col_idx(70), _f(f"=ROUND((BO{r}/16)*40+(BP{r}/2)*10+(BQ{r}/10)*50,0)")).alignment = align_center
+        sheet1.cell(r, _col_idx(71), _f(f"=IF(BR{r}>=60,3,IF(BR{r}>=50,2,1))")).alignment = align_center
 
         # Apply fonts and borders
-        for c in range(1, 72):
+        for c in range(1, max_table_col + 1):
             cell = sheet1.cell(r, c)
             cell.font = font_data
             apply_thin_borders(cell)
@@ -425,61 +473,66 @@ def write_excel_report_50_50(config, students, output_path, exact_match=True):
         avg_mids = int(round((m1_tot + m2_tot) / 2.0))
         tot_mids = avg_mids + ppt_tot
 
-        cache1[f"D{r}"] = avg_mids
-        cache1[f"E{r}"] = m1_tot
-        cache1[f"F{r}"] = m2_tot
-        cache1[f"G{r}"] = avg_mids
-        cache1[f"H{r}"] = ppt_tot
-        cache1[f"I{r}"] = tot_mids
-        cache1[f"J{r}"] = see_tot
+        cache1[_shift_coord(f"D{r}")] = avg_mids
+        cache1[_shift_coord(f"E{r}")] = m1_tot
+        cache1[_shift_coord(f"F{r}")] = m2_tot
+        cache1[_shift_coord(f"G{r}")] = avg_mids
+        cache1[_shift_coord(f"H{r}")] = ppt_tot
+        cache1[_shift_coord(f"I{r}")] = tot_mids
+        cache1[_shift_coord(f"J{r}")] = see_tot
 
-        cache1[f"V{r}"] = m1_tot
-        cache1[f"AH{r}"] = m2_tot
-        cache1[f"AN{r}"] = ppt_tot
-        cache1[f"AT{r}"] = see_tot
+        cache1[_shift_coord(f"V{r}")] = m1_tot
+        cache1[_shift_coord(f"AH{r}")] = m2_tot
+        cache1[_shift_coord(f"AN{r}")] = ppt_tot
+        cache1[_shift_coord(f"AT{r}")] = see_tot
 
         co_res = compute_student_co_components(m1_q, m2_q, ppt_q, see_q)
-        cache1[f"AU{r}"] = co_res['mids'][0]
-        cache1[f"AV{r}"] = co_res['ppts'][0]
-        cache1[f"AW{r}"] = co_res['sees'][0]
-        cache1[f"AX{r}"] = co_res['ts'][0]
-        cache1[f"AY{r}"] = co_res['aw'][0]
+        cache1[_shift_coord(f"AU{r}")] = co_res['mids'][0]
+        cache1[_shift_coord(f"AV{r}")] = co_res['ppts'][0]
+        cache1[_shift_coord(f"AW{r}")] = co_res['sees'][0]
+        cache1[_shift_coord(f"AX{r}")] = co_res['ts'][0]
+        cache1[_shift_coord(f"AY{r}")] = co_res['aw'][0]
 
-        cache1[f"AZ{r}"] = co_res['mids'][1]
-        cache1[f"BA{r}"] = co_res['ppts'][1]
-        cache1[f"BB{r}"] = co_res['sees'][1]
-        cache1[f"BC{r}"] = co_res['ts'][1]
-        cache1[f"BD{r}"] = co_res['aw'][1]
+        cache1[_shift_coord(f"AZ{r}")] = co_res['mids'][1]
+        cache1[_shift_coord(f"BA{r}")] = co_res['ppts'][1]
+        cache1[_shift_coord(f"BB{r}")] = co_res['sees'][1]
+        cache1[_shift_coord(f"BC{r}")] = co_res['ts'][1]
+        cache1[_shift_coord(f"BD{r}")] = co_res['aw'][1]
 
-        cache1[f"BE{r}"] = co_res['mids'][2]
-        cache1[f"BF{r}"] = co_res['ppts'][2]
-        cache1[f"BG{r}"] = co_res['sees'][2]
-        cache1[f"BH{r}"] = co_res['ts'][2]
-        cache1[f"BI{r}"] = co_res['aw'][2]
+        cache1[_shift_coord(f"BE{r}")] = co_res['mids'][2]
+        cache1[_shift_coord(f"BF{r}")] = co_res['ppts'][2]
+        cache1[_shift_coord(f"BG{r}")] = co_res['sees'][2]
+        cache1[_shift_coord(f"BH{r}")] = co_res['ts'][2]
+        cache1[_shift_coord(f"BI{r}")] = co_res['aw'][2]
 
-        cache1[f"BJ{r}"] = co_res['mids'][3]
-        cache1[f"BK{r}"] = co_res['ppts'][3]
-        cache1[f"BL{r}"] = co_res['sees'][3]
-        cache1[f"BM{r}"] = co_res['ts'][3]
-        cache1[f"BN{r}"] = co_res['aw'][3]
+        cache1[_shift_coord(f"BJ{r}")] = co_res['mids'][3]
+        cache1[_shift_coord(f"BK{r}")] = co_res['ppts'][3]
+        cache1[_shift_coord(f"BL{r}")] = co_res['sees'][3]
+        cache1[_shift_coord(f"BM{r}")] = co_res['ts'][3]
+        cache1[_shift_coord(f"BN{r}")] = co_res['aw'][3]
 
-        cache1[f"BO{r}"] = co_res['mids'][4]
-        cache1[f"BP{r}"] = co_res['ppts'][4]
-        cache1[f"BQ{r}"] = co_res['sees'][4]
-        cache1[f"BR{r}"] = co_res['ts'][4]
-        cache1[f"BS{r}"] = co_res['aw'][4]
+        cache1[_shift_coord(f"BO{r}")] = co_res['mids'][4]
+        cache1[_shift_coord(f"BP{r}")] = co_res['ppts'][4]
+        cache1[_shift_coord(f"BQ{r}")] = co_res['sees'][4]
+        cache1[_shift_coord(f"BR{r}")] = co_res['ts'][4]
+        cache1[_shift_coord(f"BS{r}")] = co_res['aw'][4]
 
     # 10. Summary Row (Course Average)
     sheet1.row_dimensions[summary_row].height = 15.0
-    sheet1.cell(summary_row, 3, "Course average (score / level)").font = font_data_bold
-    sheet1.cell(summary_row, 3).alignment = align_left
+    if has_student_names:
+        sheet1.cell(summary_row, 3, "Course average (score / level)").font = font_data_bold
+        sheet1.cell(summary_row, 3).alignment = align_left
+    else:
+        sheet1.merge_cells(f"A{summary_row}:B{summary_row}")
+        sheet1[f"A{summary_row}"] = "Course average (score / level)"
+        style_range(sheet1, f"A{summary_row}:B{summary_row}", font=font_data_bold, alignment=align_left)
 
     co_summary_cols = [
-        ("AX", "AY", 0),
-        ("BC", "BD", 1),
-        ("BH", "BI", 2),
-        ("BM", "BN", 3),
-        ("BR", "BS", 4),
+        (_col_let("AX"), _col_let("AY"), 0),
+        (_col_let("BC"), _col_let("BD"), 1),
+        (_col_let("BH"), _col_let("BI"), 2),
+        (_col_let("BM"), _col_let("BN"), 3),
+        (_col_let("BR"), _col_let("BS"), 4),
     ]
     for ts_col, aw_col, co_idx in co_summary_cols:
         sheet1[f"{ts_col}{summary_row}"] = f"=SUM({ts_col}14:{ts_col}{LAST_ROW})/$O$5"
@@ -534,8 +587,12 @@ def write_excel_report_50_50(config, students, output_path, exact_match=True):
         'BI': 13.0, 'BJ': 13.0, 'BK': 13.0, 'BL': 13.0, 'BM': 13.0, 'BN': 13.0, 'BO': 13.0,
         'BP': 13.0, 'BQ': 13.0, 'BR': 13.0, 'BS': 13.0
     }
-    for col_l, w in col_widths.items():
-        sheet1.column_dimensions[col_l].width = w
+    for base_col_l, w in col_widths.items():
+        if not has_student_names and base_col_l == 'C':
+            continue
+        actual_col_l = _col_let(base_col_l)
+        actual_w = 10.5 if (not has_student_names and base_col_l == 'D') else w
+        sheet1.column_dimensions[actual_col_l].width = actual_w
 
     # -------------------------------------------------------------------------
     # SHEET 2: ATTAINMENT OF CO & PO MAPPING MATRIX
@@ -655,7 +712,7 @@ def write_excel_report_50_50(config, students, output_path, exact_match=True):
     sheet2.row_dimensions[10].height = 17.25
 
     # Rows 11-15: CO 1 to CO 5 COUNTIF and % formulas
-    co_sheet1_aw_cols = ["AY", "BD", "BI", "BN", "BS"]
+    co_sheet1_aw_cols = [_col_let(c) for c in ["AY", "BD", "BI", "BN", "BS"]]
     for idx, aw_col in enumerate(co_sheet1_aw_cols):
         r = 11 + idx
         sheet2.row_dimensions[r].height = 17.25
@@ -766,7 +823,7 @@ def write_excel_report_50_50(config, students, output_path, exact_match=True):
     style_range(sheet2, "A38:A42", font=font_data_bold, alignment=align_center, border=border_thin)
 
     po_weights_map = config.co_po_mapping or {}
-    co_sheet1_avg_cols = ["AY", "BD", "BI", "BN", "BS"]
+    co_sheet1_avg_cols = [_col_let(c) for c in ["AY", "BD", "BI", "BN", "BS"]]
 
     for idx, aw_col in enumerate(co_sheet1_avg_cols):
         r = 38 + idx

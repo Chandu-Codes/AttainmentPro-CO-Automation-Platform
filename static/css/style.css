@@ -1313,7 +1313,7 @@ input::-ms-clear {
   justify-content: center;
   z-index: 5;
   border-radius: var(--radius-sm);
-  transition: color var(--transition-fast), background-color var(--transition-fast);
+  transition: color 0.15s ease-in-out, background-color 0.15s ease-in-out;
 }
 
 .password-toggle-btn:hover {

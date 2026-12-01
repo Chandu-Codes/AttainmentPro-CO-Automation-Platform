@@ -29,7 +29,7 @@
         <div class="d-flex align-items-center gap-2 flex-wrap">
             <span class="text-muted small me-1"><i class="fa-solid fa-filter me-1"></i>Filter by Model:</span>
             <a href="{% url 'reports_list' %}" class="btn btn-sm {% if not filter_mode %}btn-primary-google{% else %}btn-secondary-google{% endif %} py-1 px-3">
-                All Reports ({{ reports.count }})
+                All Reports ({{ total_reports_count|default:reports.count }})
             </a>
             <a href="{% url 'reports_list' %}?mode=70_30" class="btn btn-sm {% if filter_mode == '70_30' %}btn-primary-google{% else %}btn-secondary-google{% endif %} py-1 px-3">
                 70-30 Mode

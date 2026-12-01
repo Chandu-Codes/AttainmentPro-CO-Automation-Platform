@@ -32,7 +32,7 @@ def predict_student_risk(students_data):
 
     for s in students_data:
         htno = s.get('hall_ticket') or s.get('hall_ticket_no') or s.get('reg_no') or 'UNKNOWN'
-        name = s.get('name') or 'Student'
+        name = s.get('name') or s.get('student_name') or 'Student'
         
         # Extract CO TS scores (0 to 100) or calculate proxy from mid/see
         co_scores = []

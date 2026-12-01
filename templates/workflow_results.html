@@ -629,22 +629,27 @@
     function appendCopilotMessage(sender, text, isAi=false) {
         const msgDiv = document.createElement('div');
         msgDiv.className = `d-flex gap-2 mb-3 ${isAi ? '' : 'justify-content-end'}`;
-        
+
         if (isAi) {
-            msgDiv.innerHTML = `
-                <div class="badge rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 32px; height: 32px; background-color: #7c3aed; color: #fff;">
-                    <i class="fa-solid fa-robot"></i>
-                </div>
-                <div class="p-3 rounded-3 bg-white border" style="max-width: 80%; font-size: 0.88rem; color: #1e293b; white-space: pre-wrap;">
-                    ${text}
-                </div>
-            `;
+            const avatar = document.createElement('div');
+            avatar.className = 'badge rounded-circle p-2 d-flex align-items-center justify-content-center';
+            avatar.style.cssText = 'width: 32px; height: 32px; background-color: #7c3aed; color: #fff;';
+            avatar.innerHTML = '<i class="fa-solid fa-robot"></i>';
+
+            const bubble = document.createElement('div');
+            bubble.className = 'p-3 rounded-3 bg-white border';
+            bubble.style.cssText = 'max-width: 80%; font-size: 0.88rem; color: #1e293b; white-space: pre-wrap;';
+            bubble.textContent = text;
+
+            msgDiv.appendChild(avatar);
+            msgDiv.appendChild(bubble);
         } else {
-            msgDiv.innerHTML = `
-                <div class="p-3 rounded-3 text-white" style="max-width: 80%; font-size: 0.88rem; background-color: #1a73e8;">
-                    ${text}
-                </div>
-            `;
+            const bubble = document.createElement('div');
+            bubble.className = 'p-3 rounded-3 text-white';
+            bubble.style.cssText = 'max-width: 80%; font-size: 0.88rem; background-color: #1a73e8; white-space: pre-wrap;';
+            bubble.textContent = text;
+
+            msgDiv.appendChild(bubble);
         }
         copilotChatBox.appendChild(msgDiv);
         copilotChatBox.scrollTop = copilotChatBox.scrollHeight;

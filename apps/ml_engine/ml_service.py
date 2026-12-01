@@ -35,7 +35,7 @@ def generate_comprehensive_ml_insights(students, mode='70_30', co_stats=None):
 
     for idx, s in enumerate(students):
         htno = s.get('hall_ticket') or s.get('hall_ticket_no') or s.get('reg_no') or f'S{idx+1}'
-        name = s.get('name') or f'Student {idx+1}'
+        name = s.get('name') or s.get('student_name') or f'Student {idx+1}'
         
         # Check if individual CO scores exist (from 60-40, 70-30, 50-50, or Lab calculations)
         co_vec = []

@@ -25,6 +25,7 @@ MODE_INFO = {
         'code': '70_30',
         'title': '70-30 Attainment',
         'badge': 'Theory Course (70:30)',
+        'badge_class': 'mode-7030',
         'description': 'Calculate CO and PO attainment using the 70-30 methodology (70% External Semester Exam + 30% Continuous Internal Evaluation).',
         'formula_badge': 'TS = (MID/20)*30 + (SEE/14)*70',
         'icon': 'fa-solid fa-chart-pie',
@@ -44,6 +45,7 @@ MODE_INFO = {
         'code': '60_40',
         'title': '60-40 Attainment',
         'badge': 'Theory Course (60:40 + Survey)',
+        'badge_class': 'mode-6040',
         'description': 'Calculate CO and PO attainment using the 60-40 methodology (60% External SEE + 40% Internal CIE) combined with 80:20 Direct & Indirect Survey attainment.',
         'formula_badge': 'TS = (MID/15)*40 + (SEE/12)*60 | Final = 0.8*Direct + 0.2*Survey',
         'icon': 'fa-solid fa-calculator',
@@ -63,6 +65,7 @@ MODE_INFO = {
         'code': '50_50',
         'title': '50-50 Attainment',
         'badge': 'MR25 Regulations (50:50)',
+        'badge_class': 'mode-5050',
         'description': 'Calculate CO and PO attainment using the 50-50 methodology under MR25 Regulations (50 Marks CIE from MID + PPT & 50 Marks SEE).',
         'formula_badge': 'TS = ROUND((MID/16)*40 + (PPT/2)*10 + (SEE/10)*50, 0)',
         'icon': 'fa-solid fa-graduation-cap',
@@ -74,14 +77,19 @@ MODE_INFO = {
         'default_ay': '2025-2026',
         'default_sem': 'I Year & I Sem',
         'columns_required': [
-            'S.No', 'Hall Ticket No', 'Student Name', 'MID I (40)', 'MID II (40)', 'PPT Viva (10)', 'End Semester / SEE (50)'
+            'S.No',
+            'Roll No / Hall Ticket No',
+            'INT / Internal Marks (Max: 50)  [or MID I (40), MID II (40), PPT (10)]',
+            'EXT / External Marks (Max: 50)  [or End Semester / SEE (50)]',
+            'Student Name (Optional — included in output only if provided)',
         ],
-        'sample_filename': 'MR25-ATTAINMENT-(50-50).xlsx',
+        'sample_filename': 'Input book (50-50).xlsx',
     },
     'LAB': {
         'code': 'LAB',
         'title': 'Lab Attainment',
         'badge': 'Laboratory Practical',
+        'badge_class': 'mode-lab',
         'description': 'Calculate laboratory CO/PO attainment using continuous internal assessment (Viva, Day-to-Day, Internal Exam, Lab Project) and End Semester Lab Exam.',
         'formula_badge': 'Total = Int(40) + EndSem(60) | Rubric: ≥80 (L3), ≥60 (L2), <60 (L1)',
         'icon': 'fa-solid fa-flask-vial',
@@ -639,13 +647,16 @@ def download_report(request, report_id, filename=None):
 def reports_list(request):
     """List of all generated reports with filtering (protected)."""
     filter_mode = request.GET.get('mode', '')
-    reports = GeneratedReport.objects.select_related('course_config', 'uploaded_file').order_by('-created_at')
+    all_reports = GeneratedReport.objects.select_related('course_config', 'uploaded_file').order_by('-created_at')
+    total_reports_count = all_reports.count()
+    reports = all_reports
 
     if filter_mode in MODE_INFO:
         reports = reports.filter(attainment_type=filter_mode)
 
     context = {
         'reports': reports,
+        'total_reports_count': total_reports_count,
         'filter_mode': filter_mode,
         'modes': MODE_INFO,
     }
@@ -669,7 +680,7 @@ def api_ai_chat(request, report_id):
     report = get_object_or_404(GeneratedReport, id=report_id)
     try:
         data = json.loads(request.body.decode('utf-8'))
-        query = data.get('query') or data.get('message', '').strip()
+        query = str(data.get('query') or data.get('message') or '').strip()
     except Exception:
         query = request.POST.get('query', '').strip()
 
@@ -707,6 +718,7 @@ def api_ai_cqi(request, report_id):
         target = float(data.get('target', 2.0))
     except Exception:
         target = 2.0
+    target = max(1.0, min(3.0, target))
 
     from apps.ai_engine.cqi_generator import generate_cqi_action_plan
     ai_insights = generate_cqi_action_plan(

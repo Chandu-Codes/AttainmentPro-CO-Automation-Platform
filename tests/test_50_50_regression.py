@@ -216,37 +216,39 @@ class Mode5050RegressionTests(TestCase):
         self.assertEqual(ws_out["E16"].value, "=V16")
         self.assertEqual(ws_out["AY16"].value, "=IF(AX16>=60,3,IF(AX16>=50,2,1))")
 
-    def test_regular_input_file_processing(self):
+    def test_input_book_50_50_without_names_and_optional_name_column(self):
         """
-        Tests processing of the university consolidated marks input file (I-II REGULAR.xlsx).
-        Verifies:
-        1. parse_input_book_50_50 extracts all 719 students with INT (50) and EXT (50).
-        2. generate_50_50_report produces the full 71-column report with valid formulas and charts.
-        3. Statistical calculations, ML clustering, and AI CQI generation succeed 100%.
+        Tests processing of Input book (50-50).xlsx (active Sheet2: S.No, Roll No, INT, EXT):
+        1. Selects active Sheet2 cleanly without metadata header corruption.
+        2. Extracts all 719 students with INT (50) and EXT (50), including AB / MP tokens as 0.
+        3. Omits the 'Student Name' column completely from the generated Excel when no names exist (70 cols A..BR).
+        4. Shifts all formulas, summary rows, and 'Attainment of CO' sheet references accurately.
+        5. Verifies Student Name column IS included (71 cols A..BS) when names are provided.
         """
-        regular_src = os.path.join('apps', 'mode_50_50', 'I-II REGULAR.xlsx')
-        if not os.path.exists(regular_src):
-            self.skipTest("I-II REGULAR.xlsx not found in apps/mode_50_50.")
+        input_src = os.path.abspath('Input book (50-50).xlsx')
+        if not os.path.exists(input_src):
+            input_src = os.path.join('apps', 'mode_50_50', 'Input book (50-50).xlsx')
+        self.assertTrue(os.path.exists(input_src), "Input book (50-50).xlsx must exist.")
 
-        regular_dest = os.path.join(self.media_uploads, 'test_regular_50_50.xlsx')
-        shutil.copy(regular_src, regular_dest)
+        regular_dest = os.path.join(self.media_uploads, 'test_input_book_50_50.xlsx')
+        shutil.copy(input_src, regular_dest)
 
+        # Leave CourseConfig at defaults (simulating blank form submission)
         reg_config = CourseConfig.objects.create(
             attainment_type='50_50',
-            course_name="CLOUD COMPUTING FOUNDATIONS",
-            course_code="2507T01",
+            course_name="Linear Algebra and Calculus",
+            course_code="A1101",
             academic_year="2025-2026",
             regulation="MR25 Regulations",
             year_semester="I Year & II Sem",
             department="Department of Computer Science and Engineering",
             college_name="MALLA REDDY (MR) DEEMED TO BE UNIVERSITY",
             faculty_name="FACULTY IN-CHARGE",
-            total_students=719
         )
         reg_up_file = UploadedFile.objects.create(
             attainment_type='50_50',
-            file='uploads/test_regular_50_50.xlsx',
-            original_filename='I-II REGULAR.xlsx',
+            file='uploads/test_input_book_50_50.xlsx',
+            original_filename='Input book (50-50).xlsx',
             course_config=reg_config
         )
 
@@ -254,31 +256,110 @@ class Mode5050RegressionTests(TestCase):
         self.assertIsNotNone(reg_report)
         self.assertTrue(os.path.exists(reg_report.file.path))
 
-        # Check parsed student count
+        reg_config.refresh_from_db()
         self.assertEqual(reg_config.total_students, 719)
+        self.assertEqual(reg_config.course_name, "Linear Algebra and Calculus")
+        self.assertEqual(reg_config.course_code, "A1101")
 
-        # Inspect generated workbook
+        # Inspect generated workbook (no Name column -> 70 columns A..BR)
         out_wb = openpyxl.load_workbook(reg_report.file.path, data_only=False)
         self.assertIn("1", out_wb.sheetnames)
         self.assertIn("Attainment of CO", out_wb.sheetnames)
 
         ws1 = out_wb["1"]
-        # Last student is at row 13 + 719 = 732
+        # Header Row 9: Col A=S.No, Col B=Hall Ticket.No, Col C=Average of MID I and MID II (NO Student Name!)
+        self.assertEqual(ws1["A9"].value, "S. No")
+        self.assertEqual(ws1["B9"].value, "Hall Ticket.No")
+        self.assertEqual(ws1["C9"].value, "Average of MID I and MID II")
+        self.assertEqual(ws1.max_column, 70)
+
+        # Student 1 (25EU05R0001): Sheet2 INT=46 -> MID=37, PPT=9; EXT=25 -> SEE=25
+        self.assertEqual(ws1.cell(14, 2).value, "25EU05R0001")
+        self.assertEqual(ws1["C14"].value, "=F14")  # Average of MID I and MID II -> Col F (Avg Mids)
+        self.assertEqual(ws1["D14"].value, "=U14")  # MID I -> Col U (TM)
+        self.assertEqual(ws1["G14"].value, "=AM14") # PPT -> Col AM (TM)
+        self.assertEqual(ws1["H14"].value, "=F14+G14") # Total Mid Marks
+        self.assertEqual(ws1["I14"].value, "=AS14") # End Semester -> Col AS (TM)
+        # Verify distributed question sums equal 37 (MID), 9 (PPT), 25 (SEE)
+        m1_sum = sum(ws1.cell(14, c).value for c in range(10, 21))
+        m2_sum = sum(ws1.cell(14, c).value for c in range(22, 33))
+        ppt_sum = sum(ws1.cell(14, c).value for c in range(34, 39))
+        see_sum = sum(ws1.cell(14, c).value for c in range(40, 45))
+        self.assertEqual(m1_sum, 37)
+        self.assertEqual(m2_sum, 37)
+        self.assertEqual(ppt_sum, 9)
+        self.assertEqual(see_sum, 25)
+
+        # Last student is at row 13 + 719 = 732; CO1 AW is Col AX (shifted from AY)
         self.assertEqual(ws1.cell(732, 2).value, "25EU05R0720")
-        self.assertEqual(ws1["AY732"].value, "=IF(AX732>=60,3,IF(AX732>=50,2,1))")
+        self.assertEqual(ws1["AX732"].value, "=IF(AW732>=60,3,IF(AW732>=50,2,1))")
 
         # Summary row at row 735
+        self.assertEqual(ws1["A735"].value, "Course average (score / level)")
+        self.assertEqual(ws1["AW735"].value, "=SUM(AW14:AW732)/$O$5")
         self.assertEqual(ws1["AX735"].value, "=SUM(AX14:AX732)/$O$5")
-        self.assertEqual(ws1["AY735"].value, "=SUM(AY14:AY732)/$O$5")
 
-        # Sheet Attainment of CO check
+        # Sheet Attainment of CO check (shifted to AX)
         ws2 = out_wb["Attainment of CO"]
-        self.assertEqual(ws2["C11"].value, "=COUNTIF('1'!AY14:AY732,1)")
-        self.assertEqual(ws2["G11"].value, "=COUNTIF('1'!AY14:AY732,2)")
-        self.assertEqual(ws2["K11"].value, "=COUNTIF('1'!AY14:AY732,3)")
-        self.assertEqual(ws2["C38"].value, "='1'!AY735")
+        self.assertEqual(ws2["C11"].value, "=COUNTIF('1'!AX14:AX732,1)")
+        self.assertEqual(ws2["G11"].value, "=COUNTIF('1'!AX14:AX732,2)")
+        self.assertEqual(ws2["K11"].value, "=COUNTIF('1'!AX14:AX732,3)")
+        self.assertEqual(ws2["C38"].value, "='1'!AX735")
 
         # Verify ML and AI insights
         self.assertIn('clustering', reg_report.ml_insights)
         self.assertIn('cqi_markdown', reg_report.ai_insights)
         out_wb.close()
+
+        # Now verify that when 'Student Name' IS provided with INT/EXT headers, Name column IS included (71 cols)
+        named_file = os.path.join(self.media_uploads, 'test_named_int_ext_50_50.xlsx')
+        wb_named = openpyxl.Workbook()
+        ws_named = wb_named.active
+        ws_named.append(['S.No', 'Roll No', 'Student Name', 'Internal Marks', 'External Marks'])
+        ws_named.append([1, '25EU05R0001', 'Alice', 46, 25])
+        ws_named.append([2, '25EU05R0002', 'Bob', 50, 'AB'])
+        wb_named.save(named_file)
+        wb_named.close()
+
+        named_cfg = CourseConfig.objects.create(attainment_type='50_50', course_name='Named Test', course_code='T101')
+        named_up = UploadedFile.objects.create(
+            attainment_type='50_50', file='uploads/test_named_int_ext_50_50.xlsx',
+            original_filename='test_named_int_ext_50_50.xlsx', course_config=named_cfg
+        )
+        named_rep = generate_50_50_report(named_cfg.id, named_up.id)
+        wb_named_out = openpyxl.load_workbook(named_rep.file.path, data_only=False)
+        ws_n1 = wb_named_out["1"]
+        self.assertEqual(ws_n1["C9"].value, "Student Name")
+        self.assertEqual(ws_n1["C14"].value, "Alice")
+        self.assertEqual(ws_n1["C15"].value, "Bob")
+        self.assertEqual(ws_n1.max_column, 71)
+        wb_named_out.close()
+
+        # Verify custom Course Name ("Data Structures") & Course Code ("A0509") do not falsely trigger sheet1 mismatch
+        ds_cfg = CourseConfig.objects.create(
+            attainment_type='50_50',
+            course_name="Data Structures",
+            course_code="A0509",
+            academic_year="2021-2022",
+            regulation="MR22 Regulations",
+            year_semester="II Year & I Sem",
+            department="Department of CSE",
+            faculty_name="Dr. P. Marimuthu",
+        )
+        ds_up = UploadedFile.objects.create(
+            attainment_type='50_50',
+            file='uploads/test_input_book_50_50.xlsx',
+            original_filename='Input book (50-50).xlsx',
+            course_config=ds_cfg
+        )
+        ds_rep = generate_50_50_report(ds_cfg.id, ds_up.id)
+        ds_cfg.refresh_from_db()
+        self.assertEqual(ds_cfg.total_students, 719)
+        self.assertTrue(os.path.exists(ds_rep.file.path))
+        wb_ds = openpyxl.load_workbook(ds_rep.file.path, data_only=False)
+        ws_ds1 = wb_ds["1"]
+        self.assertEqual(ws_ds1.max_column, 70)
+        self.assertEqual(ws_ds1.cell(14, 2).value, "25EU05R0001")
+        self.assertEqual(sum(ws_ds1.cell(14, c).value for c in range(10, 21)), 37)  # Sheet2 INT=46 -> MID=37
+        self.assertEqual(sum(ws_ds1.cell(14, c).value for c in range(40, 45)), 25)  # Sheet2 EXT=25 -> SEE=25
+        wb_ds.close()

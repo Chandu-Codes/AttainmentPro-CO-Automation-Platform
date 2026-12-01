@@ -24,7 +24,7 @@ def detect_grading_anomalies(students_data):
 
     for idx, s in enumerate(students_data):
         htno = s.get('hall_ticket') or s.get('hall_ticket_no') or s.get('reg_no') or f'Student {idx+1}'
-        name = s.get('name') or 'Student'
+        name = s.get('name') or s.get('student_name') or 'Student'
 
         m1 = s.get('mid1')
         m2 = s.get('mid2')

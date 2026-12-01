@@ -29,6 +29,158 @@ def clean_mark(value):
         return 0
 
 
+def _normalize_header(val):
+    if val is None:
+        return ''
+    s = str(val).strip().lower()
+    # Remove parenthetical annotations like "(50)", "(Max: 50)", "(10 M)"
+    s = re.sub(r'\([^)]*\)', '', s)
+    return s.replace(' ', '').replace('.', '').replace('-', '').replace('_', '').replace(':', '')
+
+
+def _detect_sheet_layout(ws):
+    """Detects header row, roll number column, and marks columns on a worksheet."""
+    header_row_idx = None
+    for r in range(1, min(20, ws.max_row + 1)):
+        for c in range(1, min(ws.max_column + 1, 50)):
+            v_clean = _normalize_header(ws.cell(r, c).value)
+            if v_clean in ('hallticketno', 'rollno', 'hallticket', 'htno', 'roll', 'regno', 'registrationno') or 'hallticket' in v_clean or 'rollno' in v_clean:
+                header_row_idx = r
+                break
+        if header_row_idx is not None:
+            break
+
+    if header_row_idx is None:
+        return None
+
+    headers = {}
+    for c in range(1, ws.max_column + 1):
+        v = ws.cell(header_row_idx, c).value
+        if v:
+            headers[_normalize_header(v)] = c
+
+    col_htno = None
+    col_name = None
+    col_code = None
+    col_course = None
+    col_mid1 = None
+    col_mid2 = None
+    col_ppt = None
+    col_see = None
+    col_int = None
+    col_ext = None
+
+    for h, idx in headers.items():
+        if h in ('hallticketno', 'rollno', 'hallticket', 'htno', 'roll', 'regno', 'registrationno'):
+            col_htno = idx
+        elif h in ('studentname', 'name', 'nameofthestudent', 'student', 'candidatename'):
+            col_name = idx
+        elif h in ('coursecode', 'subcode', 'subjectcode', 'papercode'):
+            col_code = idx
+        elif h in ('coursename', 'subname', 'subjectname', 'subject', 'course'):
+            col_course = idx
+        elif h in ('midi', 'mid1', 'midterm1', 'midtermi', 'midexam1', 'midiexam'):
+            col_mid1 = idx
+        elif h in ('midii', 'mid2', 'midterm2', 'midtermii', 'midexam2', 'midiiexam'):
+            col_mid2 = idx
+        elif h in ('ppt', 'pptviva', 'viva', 'assignment'):
+            col_ppt = idx
+        elif h in ('endsemester', 'see', 'seemarks', 'seemark', 'endsem', 'endsemmarks', 'semesterend', 'endexam', 'parta'):
+            col_see = idx
+        elif h in ('int', 'internal', 'internalmarks', 'internalmark', 'intmarks', 'intmark', 'cie', 'ciemarks', 'totalinternal', 'continuousinternal'):
+            col_int = idx
+        elif h in ('ext', 'external', 'externalmarks', 'externalmark', 'extmarks', 'extmark'):
+            col_ext = idx
+
+    if col_htno is None:
+        return None
+
+    # Question-wise columns (MR25 full workbook)
+    mid1_start = mid2_start = ppt_start = see_start = None
+    for r in range(1, 14):
+        for c in range(1, ws.max_column + 1):
+            v = str(ws.cell(r, c).value or '').strip().lower().replace(' ', '')
+            if 'midii' in v and 'exam' in v:
+                mid2_start = c
+            elif 'midi' in v and 'exam' in v:
+                mid1_start = c
+            elif 'ppt(' in v or v == 'ppt(10m)':
+                ppt_start = c
+            elif 'parta' in v or 'parta(50m)' in v:
+                see_start = c
+
+    if mid1_start is None and ws.max_column >= 46:
+        if ws.cell(13, 11).value in (4, '4') and ws.cell(13, 41).value in (10, '10'):
+            mid1_start = 11
+            mid2_start = 23
+            ppt_start = 35
+            see_start = 41
+
+    has_question_marks = all(x is not None for x in (mid1_start, mid2_start, ppt_start, see_start))
+    has_int_ext = (col_int is not None and (col_ext is not None or col_see is not None))
+    if has_int_ext and col_ext is None:
+        col_ext = col_see
+    has_summary_marks = any(x is not None for x in (col_mid1, col_mid2, col_see, col_ext))
+
+    if not (has_question_marks or has_int_ext or has_summary_marks):
+        return None
+
+    return {
+        'sheet': ws,
+        'header_row_idx': header_row_idx,
+        'headers': headers,
+        'col_htno': col_htno,
+        'col_name': col_name,
+        'col_code': col_code,
+        'col_course': col_course,
+        'col_mid1': col_mid1,
+        'col_mid2': col_mid2,
+        'col_ppt': col_ppt,
+        'col_see': col_see,
+        'col_int': col_int,
+        'col_ext': col_ext,
+        'has_int_ext': has_int_ext,
+        'has_question_marks': has_question_marks,
+        'mid1_start': mid1_start,
+        'mid2_start': mid2_start,
+        'ppt_start': ppt_start,
+        'see_start': see_start,
+    }
+
+
+def _sheet_contains_course(layout, target_code=None, target_name=None):
+    ws = layout['sheet']
+    col_code = layout['col_code']
+    col_course = layout['col_course']
+    header_row = layout['header_row_idx']
+
+    # If the sheet has a Course Code column and target_code is given, require an exact code match
+    if col_code:
+        if target_code:
+            tc = target_code.strip().upper()
+            for r in range(header_row + 1, min(ws.max_row + 1, header_row + 500)):
+                val = str(ws.cell(r, col_code).value or '').strip().upper()
+                if val == tc:
+                    return True
+            return False
+        if col_course and target_name:
+            tn = target_name.strip().upper()
+            for r in range(header_row + 1, min(ws.max_row + 1, header_row + 500)):
+                val = str(ws.cell(r, col_course).value or '').strip().upper()
+                if tn and tn in val:
+                    return True
+        return False
+
+    # Otherwise check top metadata block above header_row
+    if target_code and header_row > 1:
+        tc = target_code.strip().upper()
+        for r in range(1, header_row):
+            for c in range(1, min(20, ws.max_column + 1)):
+                if tc in str(ws.cell(r, c).value or '').upper():
+                    return True
+    return False
+
+
 def parse_input_book_50_50(filepath, target_course_code=None, target_course_name=None):
     """
     Parses an uploaded Excel file for 50-50 Mode (MR25 Regulations).
@@ -36,50 +188,80 @@ def parse_input_book_50_50(filepath, target_course_code=None, target_course_name
       1. Full institutional MR25 workbooks with full question breakdowns
          (MID I: cols K-U, MID II: cols W-AG, PPT: cols AI-AM, SEE: cols AO-AS).
       2. Summary marks sheets with columns:
-         S. No, Hall Ticket / Roll No, Student Name, MID I (40), MID II (40), PPT (10), End Semester (50).
-      3. Consolidated university marks ledgers / regular result sheets with columns:
-         S.No, Roll No, INT (50), EXT (50), Total (100) or multi-course ledgers.
+         S. No, Hall Ticket / Roll No, [Optional: Student Name], MID I (40), MID II (40), PPT (10), End Semester (50).
+      3. Consolidated raw marks sheets / university ledgers with columns:
+         S.No, Roll No, [Optional: Student Name], INT / Internal Marks (50), EXT / External Marks (50).
 
-    Returns a structured dictionary with students, metadata, co_po_mapping, and audit logs.
+    Returns a structured dictionary with students, metadata, co_po_mapping, has_student_names, and audit logs.
     """
     wb = openpyxl.load_workbook(filepath, data_only=True)
-    
+
     # ----------------------------------------------------
     # Select appropriate sheet
     # ----------------------------------------------------
+    layouts = []
+    for sname in wb.sheetnames:
+        layout = _detect_sheet_layout(wb[sname])
+        if layout:
+            layouts.append(layout)
+
+    selected_layout = None
     if '1' in wb.sheetnames:
-        sheet = wb['1']
-    else:
-        selected_sheet = None
-        for sname in wb.sheetnames:
-            ws = wb[sname]
-            has_roll = False
-            for r in range(1, min(15, ws.max_row + 1)):
-                for c in range(1, min(25, ws.max_column + 1)):
-                    cv = str(ws.cell(r, c).value or '').strip().lower().replace(' ', '').replace('.', '').replace('-', '')
-                    if 'rollno' in cv or 'hallticket' in cv or cv == 'roll':
-                        has_roll = True
-                        break
-                if has_roll:
+        for l in layouts:
+            if l['sheet'].title == '1':
+                selected_layout = l
+                break
+
+    if selected_layout is None and layouts:
+        if target_course_code or target_course_name:
+            for l in layouts:
+                if _sheet_contains_course(l, target_course_code, target_course_name):
+                    selected_layout = l
                     break
-            if has_roll:
-                if target_course_code:
-                    sheet_text = ""
-                    for r in range(1, min(25, ws.max_row + 1)):
-                        for c in range(1, min(15, ws.max_column + 1)):
-                            sheet_text += " " + str(ws.cell(r, c).value or '')
-                    if target_course_code.upper() in sheet_text.upper():
-                        selected_sheet = ws
-                        break
-                if selected_sheet is None:
-                    selected_sheet = ws
-        sheet = selected_sheet or wb.active
+
+    if selected_layout is None and layouts:
+        # Prefer wb.active if it is a valid student marks sheet (e.g. Sheet2 in Input book (50-50).xlsx)
+        active_title = wb.active.title if wb.active else None
+        for l in layouts:
+            if l['sheet'].title == active_title:
+                selected_layout = l
+                break
+
+    if selected_layout is None and layouts:
+        # Fallback: prefer single-course sheets without course_code grouping if multiple exist
+        single_course = [l for l in layouts if l['col_code'] is None]
+        selected_layout = single_course[0] if single_course else layouts[0]
+
+    if selected_layout is None:
+        raise ValueError(
+            "No valid 50-50 student marks sheet found in the uploaded workbook. "
+            "Expected columns: 'S.No', 'Roll No' (or 'Hall Ticket No'), 'INT' & 'EXT' (or 'MID I', 'MID II', 'PPT', 'End Semester')."
+        )
+
+    sheet = selected_layout['sheet']
+    header_row_idx = selected_layout['header_row_idx']
+    col_htno = selected_layout['col_htno']
+    col_name = selected_layout['col_name']
+    col_code = selected_layout['col_code']
+    col_course = selected_layout['col_course']
+    col_mid1 = selected_layout['col_mid1']
+    col_mid2 = selected_layout['col_mid2']
+    col_ppt = selected_layout['col_ppt']
+    col_see = selected_layout['col_see']
+    col_int = selected_layout['col_int']
+    col_ext = selected_layout['col_ext']
+    has_int_ext = selected_layout['has_int_ext']
+    has_question_marks = selected_layout['has_question_marks']
+    mid1_start = selected_layout['mid1_start']
+    mid2_start = selected_layout['mid2_start']
+    ppt_start = selected_layout['ppt_start']
+    see_start = selected_layout['see_start']
 
     # ----------------------------------------------------
-    # 1. Extract Metadata from Top Rows (Rows 1 to 10)
+    # 1. Extract Metadata from Top Rows Strictly Above Header Row
     # ----------------------------------------------------
     metadata = {}
-    for r in range(1, min(12, sheet.max_row + 1)):
+    for r in range(1, header_row_idx):
         for c in range(1, min(25, sheet.max_column + 1)):
             val = str(sheet.cell(r, c).value or '').strip()
             val_clean = val.lower().replace(' ', '').replace(':', '').replace('.', '')
@@ -149,106 +331,6 @@ def parse_input_book_50_50(filepath, target_course_code=None, target_course_name
                 co_po_mapping = extracted_map
 
     # ----------------------------------------------------
-    # 2. Locate Student Table Header Row & Column Indexes
-    # ----------------------------------------------------
-    header_row_idx = 1
-    for r in range(1, 15):
-        row_vals = [str(sheet.cell(r, c).value or '').strip() for c in range(1, min(sheet.max_column + 1, 40))]
-        for val in row_vals:
-            v_clean = val.lower().replace(' ', '').replace('.', '').replace('-', '')
-            if 'hallticket' in v_clean or 'rollno' in v_clean:
-                header_row_idx = r
-                break
-        if header_row_idx > 1:
-            break
-
-    headers = {}
-    for c in range(1, sheet.max_column + 1):
-        v = sheet.cell(header_row_idx, c).value
-        if v:
-            headers[str(v).strip().lower().replace(' ', '').replace('.', '').replace('-', '')] = c
-
-    col_htno = None
-    col_name = None
-    col_code = None
-    col_course = None
-    col_mid1 = None
-    col_mid2 = None
-    col_ppt = None
-    col_see = None
-    col_int = None
-    col_ext = None
-
-    for h, idx in headers.items():
-        if h in ('hallticketno', 'rollno', 'hallticket', 'htno', 'roll', 'regno', 'registrationno'):
-            col_htno = idx
-        elif h in ('studentname', 'name', 'nameofthestudent', 'student'):
-            col_name = idx
-        elif h in ('coursecode', 'subcode', 'subjectcode', 'papercode'):
-            col_code = idx
-        elif h in ('coursename', 'subname', 'subjectname', 'subject', 'course'):
-            col_course = idx
-        elif h in ('midi', 'mid1', 'midterm1', 'midtermi', 'midexam1', 'midiexam'):
-            col_mid1 = idx
-        elif h in ('midii', 'mid2', 'midterm2', 'midtermii', 'midexam2', 'midiiexam'):
-            col_mid2 = idx
-        elif h in ('ppt', 'pptviva', 'viva', 'assignment'):
-            col_ppt = idx
-        elif h in ('endsemester', 'see', 'endsem', 'semesterend', 'endexam', 'parta'):
-            col_see = idx
-        elif h in ('int', 'internal', 'cie', 'totalinternal', 'continuousinternal'):
-            col_int = idx
-        elif h in ('ext', 'external'):
-            col_ext = idx
-
-    if col_htno is None:
-        col_htno = headers.get('hallticketno', headers.get('rollno', headers.get('hallticket', 2)))
-
-    # Fallback to column 10 if col_see is not mapped and standard summary sheet
-    if col_see is None and 'endsemester' not in headers:
-        col_see = headers.get('see', headers.get('endsem'))
-
-    has_int_ext = (col_int is not None and (col_ext is not None or col_see is not None))
-    if has_int_ext and col_ext is None:
-        col_ext = col_see
-
-    # ----------------------------------------------------
-    # 3. Detect Question-Wise Columns (MID I, MID II, PPT, SEE)
-    # ----------------------------------------------------
-    mid1_start = None
-    mid2_start = None
-    ppt_start = None
-    see_start = None
-
-    for r in range(1, 14):
-        for c in range(1, sheet.max_column + 1):
-            v = str(sheet.cell(r, c).value or '').strip().lower().replace(' ', '')
-            if 'midii' in v and 'exam' in v:
-                mid2_start = c
-            elif 'midi' in v and 'exam' in v:
-                mid1_start = c
-            elif 'ppt(' in v or v == 'ppt(10m)':
-                ppt_start = c
-            elif 'parta' in v or 'parta(50m)' in v:
-                see_start = c
-
-    # Fallback to standard MR25 column positions if not explicitly labeled
-    if mid1_start is None and sheet.max_column >= 46:
-        # Check cell K13 (col 11) == 4 and AO13 (col 41) == 10
-        if sheet.cell(13, 11).value in (4, '4') and sheet.cell(13, 41).value in (10, '10'):
-            mid1_start = 11
-            mid2_start = 23
-            ppt_start = 35
-            see_start = 41
-
-    has_question_marks = (
-        mid1_start is not None and
-        mid2_start is not None and
-        ppt_start is not None and
-        see_start is not None
-    )
-
-    # ----------------------------------------------------
     # 4. Extract Student Rows & Marks
     # ----------------------------------------------------
     students = []
@@ -256,17 +338,33 @@ def parse_input_book_50_50(filepath, target_course_code=None, target_course_name
     start_data_row = 14 if has_question_marks else header_row_idx + 1
     selected_course_code = None
 
+    use_code_filter = None
+    use_name_filter = None
+    if col_code:
+        if target_course_code:
+            tc_up = target_course_code.strip().upper()
+            for rr in range(start_data_row, sheet.max_row + 1):
+                if str(sheet.cell(rr, col_code).value or '').strip().upper() == tc_up:
+                    use_code_filter = tc_up
+                    break
+        if use_code_filter is None and target_course_name and col_course:
+            tn_up = target_course_name.strip().upper()
+            for rr in range(start_data_row, sheet.max_row + 1):
+                if tn_up in str(sheet.cell(rr, col_course).value or '').strip().upper():
+                    use_name_filter = tn_up
+                    break
+
     for r in range(start_data_row, sheet.max_row + 1):
         # Multi-course filtering if sheet has course code column
         if col_code:
             row_code = str(sheet.cell(r, col_code).value or '').strip()
             row_course = str(sheet.cell(r, col_course).value or '').strip() if col_course else ''
 
-            if target_course_code:
-                if row_code.upper() != target_course_code.strip().upper():
+            if use_code_filter:
+                if row_code.upper() != use_code_filter:
                     continue
-            elif target_course_name:
-                if target_course_name.strip().upper() not in row_course.upper():
+            elif use_name_filter:
+                if use_name_filter not in row_course.upper():
                     continue
             else:
                 if selected_course_code is None and row_code:
@@ -474,11 +572,14 @@ def parse_input_book_50_50(filepath, target_course_code=None, target_course_name
             "Please ensure headers include 'Roll No', 'INT' & 'EXT' (or 'MID I', 'MID II', 'PPT', and 'End Semester')."
         )
 
+    has_student_names = any(bool(str(s.get('student_name') or '').strip()) for s in students)
+
     return {
         'students': students,
         'student_strength': len(students),
         'metadata': metadata,
         'has_question_marks': has_question_marks,
+        'has_student_names': has_student_names,
         'co_po_mapping': co_po_mapping,
         'audit_logs': audit_logs,
     }

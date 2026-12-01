@@ -81,10 +81,10 @@ def generate_cqi_action_plan(course_name, course_code, co_attainments, po_attain
                 md.append(f"  1. Schedule **2 hours of dedicated tutorial sessions** targeting core conceptual blockers.")
                 md.append(f"  2. Provide additional solved question banks emphasizing University examination patterns.")
                 md.append(f"  3. Introduce formative micro-quizzes on Google Classroom / LMS to provide immediate diagnostic feedback.")
-                md.append(f"- **Assessment Target for Next Cycle:** Aim to elevate attainment to $\ge {target_threshold:.2f}$ by introducing peer-led problem solving groups.\n")
+                md.append(f"- **Assessment Target for Next Cycle:** Aim to elevate attainment to ≥ {target_threshold:.2f} by introducing peer-led problem solving groups.\n")
         else:
             md.append("All Course Outcomes successfully surpassed the institutional target benchmark of 2.00.")
-            md.append("- **Sustenance Action:** Maintain current pedagogical framework and incorporate industry-relevant case studies to target Level 3 ($\ge 2.50$) mastery in the subsequent cycle.\n")
+            md.append("- **Sustenance Action:** Maintain current pedagogical framework and incorporate industry-relevant case studies to target Level 3 (≥ 2.50) mastery in the subsequent cycle.\n")
 
         md.append("### 3. Impact on Program Outcomes (PO/PSO)")
         if po_attainments:
