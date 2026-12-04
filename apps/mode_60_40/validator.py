@@ -6,6 +6,7 @@ and summary calculations.
 """
 import openpyxl
 from openpyxl.utils import get_column_letter
+from .excel_writer import _col_idx, _col_let, _f, _shift_coord
 
 
 def validate_workbook(excel_path, input_file=None, expected_students=None):
@@ -60,27 +61,31 @@ def validate_workbook(excel_path, input_file=None, expected_students=None):
                         'type': 'FORMULA_ERROR'
                     })
 
+    has_student_names = (str(ws1['C9'].value or '').strip().lower() == 'student name')
+
     # Read row 13 max marks
-    mid1_maxes = [ws1.cell(row=13, column=c).value or 4 for c in range(10, 21)]
-    mid2_maxes = [ws1.cell(row=13, column=c).value or 4 for c in range(22, 33)]
-    see_maxes = [ws1.cell(row=13, column=c).value or 2 for c in range(34, 44)]
+    mid1_maxes = [ws1.cell(row=13, column=_col_idx(c, has_student_names)).value or 4 for c in range(10, 21)]
+    mid2_maxes = [ws1.cell(row=13, column=_col_idx(c, has_student_names)).value or 4 for c in range(22, 33)]
+    see_maxes = [ws1.cell(row=13, column=_col_idx(c, has_student_names)).value or 2 for c in range(34, 44)]
 
     # 1. MID I Component Checks: SUM(J:T) == U == D
     mid1_pass = True
+    u_col = _col_let('U', has_student_names)
+    d_col = _col_let('D', has_student_names)
     for r in student_rows:
-        u_val = ws1_v[f'U{r}'].value or 0
-        d_val = ws1_v[f'D{r}'].value or 0
-        comp_vals = [ws1_v.cell(row=r, column=c).value or 0 for c in range(10, 21)]
+        u_val = ws1_v[f'{u_col}{r}'].value or 0
+        d_val = ws1_v[f'{d_col}{r}'].value or 0
+        comp_vals = [ws1_v.cell(row=r, column=_col_idx(c, has_student_names)).value or 0 for c in range(10, 21)]
         comp_sum = sum(comp_vals)
 
         # Check sum matches U and D
         if comp_sum != u_val or u_val != d_val:
             mid1_pass = False
             mismatches.append({
-                'cell': f'U{r}',
+                'cell': f'{u_col}{r}',
                 'expected': u_val,
                 'actual': comp_sum,
-                'issue': f'MID I component sum ({comp_sum}) != U ({u_val}) or D ({d_val})',
+                'issue': f'MID I component sum ({comp_sum}) != {u_col} ({u_val}) or {d_col} ({d_val})',
                 'type': 'CALCULATION_ERROR'
             })
 
@@ -88,7 +93,7 @@ def validate_workbook(excel_path, input_file=None, expected_students=None):
         for i, (v, mx) in enumerate(zip(comp_vals, mid1_maxes)):
             if v < 0 or v > mx:
                 mid1_pass = False
-                col_l = get_column_letter(10 + i)
+                col_l = get_column_letter(_col_idx(10 + i, has_student_names))
                 mismatches.append({
                     'cell': f'{col_l}{r}',
                     'expected': f'0..{mx}',
@@ -99,26 +104,28 @@ def validate_workbook(excel_path, input_file=None, expected_students=None):
 
     # 2. MID II Component Checks: SUM(V:AF) == AG == E
     mid2_pass = True
+    ag_col = _col_let('AG', has_student_names)
+    e_col = _col_let('E', has_student_names)
     for r in student_rows:
-        ag_val = ws1_v[f'AG{r}'].value or 0
-        e_val = ws1_v[f'E{r}'].value or 0
-        comp_vals = [ws1_v.cell(row=r, column=c).value or 0 for c in range(22, 33)]
+        ag_val = ws1_v[f'{ag_col}{r}'].value or 0
+        e_val = ws1_v[f'{e_col}{r}'].value or 0
+        comp_vals = [ws1_v.cell(row=r, column=_col_idx(c, has_student_names)).value or 0 for c in range(22, 33)]
         comp_sum = sum(comp_vals)
 
         if comp_sum != ag_val or ag_val != e_val:
             mid2_pass = False
             mismatches.append({
-                'cell': f'AG{r}',
+                'cell': f'{ag_col}{r}',
                 'expected': ag_val,
                 'actual': comp_sum,
-                'issue': f'MID II component sum ({comp_sum}) != AG ({ag_val}) or E ({e_val})',
+                'issue': f'MID II component sum ({comp_sum}) != {ag_col} ({ag_val}) or {e_col} ({e_val})',
                 'type': 'CALCULATION_ERROR'
             })
 
         for i, (v, mx) in enumerate(zip(comp_vals, mid2_maxes)):
             if v < 0 or v > mx:
                 mid2_pass = False
-                col_l = get_column_letter(22 + i)
+                col_l = get_column_letter(_col_idx(22 + i, has_student_names))
                 mismatches.append({
                     'cell': f'{col_l}{r}',
                     'expected': f'0..{mx}',
@@ -129,10 +136,12 @@ def validate_workbook(excel_path, input_file=None, expected_students=None):
 
     # 3. SEE Component Checks: SUM(AH:AQ) == AR == I (or 0 if AB)
     see_pass = True
+    ar_col = _col_let('AR', has_student_names)
+    i_col_idx = _col_idx(9, has_student_names)
     for r in student_rows:
-        ar_val = ws1_v[f'AR{r}'].value or 0
-        i_raw = ws1.cell(row=r, column=9).value
-        comp_vals = [ws1_v.cell(row=r, column=c).value or 0 for c in range(34, 44)]
+        ar_val = ws1_v[f'{ar_col}{r}'].value or 0
+        i_raw = ws1.cell(row=r, column=i_col_idx).value
+        comp_vals = [ws1_v.cell(row=r, column=_col_idx(c, has_student_names)).value or 0 for c in range(34, 44)]
         comp_sum = sum(comp_vals)
 
         expected_see = 0 if (isinstance(i_raw, str) and i_raw.strip().upper() == 'AB') else (int(i_raw) if i_raw is not None else 0)
@@ -140,17 +149,17 @@ def validate_workbook(excel_path, input_file=None, expected_students=None):
         if comp_sum != ar_val or ar_val != expected_see:
             see_pass = False
             mismatches.append({
-                'cell': f'AR{r}',
+                'cell': f'{ar_col}{r}',
                 'expected': expected_see,
                 'actual': comp_sum,
-                'issue': f'SEE component sum ({comp_sum}) != AR ({ar_val}) or expected ({expected_see})',
+                'issue': f'SEE component sum ({comp_sum}) != {ar_col} ({ar_val}) or expected ({expected_see})',
                 'type': 'CALCULATION_ERROR'
             })
 
         for i, (v, mx) in enumerate(zip(comp_vals, see_maxes)):
             if v < 0 or v > mx:
                 see_pass = False
-                col_l = get_column_letter(34 + i)
+                col_l = get_column_letter(_col_idx(34 + i, has_student_names))
                 mismatches.append({
                     'cell': f'{col_l}{r}',
                     'expected': f'0..{mx}',
@@ -161,13 +170,14 @@ def validate_workbook(excel_path, input_file=None, expected_students=None):
 
     # 4. Average Calculations: F == ROUND((D+E)/2, 0)
     avg_pass = True
+    f_col = _col_let('F', has_student_names)
     for r in student_rows:
-        formula = str(ws1[f'F{r}'].value)
-        expected_f = f'=ROUND((D{r}+E{r})/2,0)'
+        formula = str(ws1[f'{f_col}{r}'].value)
+        expected_f = _f(f'=ROUND((D{r}+E{r})/2,0)', has_student_names)
         if formula.replace(' ', '') != expected_f:
             avg_pass = False
             mismatches.append({
-                'cell': f'F{r}',
+                'cell': f'{f_col}{r}',
                 'expected': expected_f,
                 'actual': formula,
                 'issue': 'Average of Mids formula mismatch',
@@ -176,13 +186,14 @@ def validate_workbook(excel_path, input_file=None, expected_students=None):
 
     # 5. Internal Calculations: H == F + G
     int_pass = True
+    h_col = _col_let('H', has_student_names)
     for r in student_rows:
-        formula = str(ws1[f'H{r}'].value)
-        expected_h = f'=F{r}+G{r}'
+        formula = str(ws1[f'{h_col}{r}'].value)
+        expected_h = _f(f'=F{r}+G{r}', has_student_names)
         if formula.replace(' ', '') != expected_h:
             int_pass = False
             mismatches.append({
-                'cell': f'H{r}',
+                'cell': f'{h_col}{r}',
                 'expected': expected_h,
                 'actual': formula,
                 'issue': 'Total Internal formula mismatch',
@@ -192,11 +203,11 @@ def validate_workbook(excel_path, input_file=None, expected_students=None):
     # 6. CO Calculations: AX, AY, AZ, BA, BB, etc.
     co_pass = True
     co_cols = [
-        ('AX', 'AY', 'AZ', 'BA'),
-        ('BB', 'BC', 'BD', 'BE'),
-        ('BF', 'BG', 'BH', 'BI'),
-        ('BJ', 'BK', 'BL', 'BM'),
-        ('BN', 'BO', 'BP', 'BQ'),
+        (_col_let('AX', has_student_names), _col_let('AY', has_student_names), _col_let('AZ', has_student_names), _col_let('BA', has_student_names)),
+        (_col_let('BB', has_student_names), _col_let('BC', has_student_names), _col_let('BD', has_student_names), _col_let('BE', has_student_names)),
+        (_col_let('BF', has_student_names), _col_let('BG', has_student_names), _col_let('BH', has_student_names), _col_let('BI', has_student_names)),
+        (_col_let('BJ', has_student_names), _col_let('BK', has_student_names), _col_let('BL', has_student_names), _col_let('BM', has_student_names)),
+        (_col_let('BN', has_student_names), _col_let('BO', has_student_names), _col_let('BP', has_student_names), _col_let('BQ', has_student_names)),
     ]
     for r in student_rows:
         for mid_c, see_c, ts_c, aw_c in co_cols:
@@ -223,13 +234,14 @@ def validate_workbook(excel_path, input_file=None, expected_students=None):
 
     # 7. CO Attainment Level Counts in Sheet 2
     co_att_pass = True
+    shifted_aw_cols = [_col_let(c, has_student_names) for c in ['BA', 'BE', 'BI', 'BM', 'BQ']]
     if ws2:
         for i in range(5):
             r = 11 + i
             c_f = str(ws2[f'C{r}'].value)
             g_f = str(ws2[f'G{r}'].value)
             k_f = str(ws2[f'K{r}'].value)
-            aw_col = ['BA', 'BE', 'BI', 'BM', 'BQ'][i]
+            aw_col = shifted_aw_cols[i]
             expected_c = f"=COUNTIF('1'!{aw_col}14:{aw_col}{14 + num_students - 1},1)"
             expected_g = f"=COUNTIF('1'!{aw_col}14:{aw_col}{14 + num_students - 1},2)"
             expected_k = f"=COUNTIF('1'!{aw_col}14:{aw_col}{14 + num_students - 1},3)"
@@ -258,7 +270,7 @@ def validate_workbook(excel_path, input_file=None, expected_students=None):
     summary_pass = True
     avg_row = 14 + num_students + 4
     att_row = avg_row + 4
-    for aw_col in ['BA', 'BE', 'BI', 'BM', 'BQ']:
+    for aw_col in shifted_aw_cols:
         att_f = str(ws1[f'{aw_col}{att_row}'].value).replace(' ', '')
         expected_att = f'=0.8*{aw_col}{avg_row}+0.2*{aw_col}{avg_row + 2}'
         if att_f != expected_att:

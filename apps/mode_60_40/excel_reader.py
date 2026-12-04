@@ -1,11 +1,14 @@
 """Reads the input Excel file and extracts student marks data."""
+import re
 import openpyxl
 
 
 def _normalize_header(header_val):
     if header_val is None:
         return ''
-    h = str(header_val).strip().lower().replace('.', '').replace('-', ' ').replace('_', ' ')
+    h = str(header_val).strip().lower()
+    h = re.sub(r'\([^)]*\)', '', h)
+    h = h.replace('.', '').replace('-', ' ').replace('_', ' ').replace(':', ' ')
     return ' '.join(h.split())
 
 
@@ -13,13 +16,16 @@ def safe_num(v):
     if v is None:
         return 0
     if isinstance(v, str):
-        if v.strip().upper() == 'AB':
+        s = v.strip().upper()
+        if s in ('AB', 'A', 'ABS', 'ABSENT', 'MP', 'MALPRACTICE'):
             return 'AB'
+        if s in ('', '-', 'NA', 'N/A', 'NONE'):
+            return 0
         try:
-            return int(float(v))
+            return int(round(float(s)))
         except (ValueError, TypeError):
             return 0
-    return int(v) if isinstance(v, float) else v
+    return int(round(v)) if isinstance(v, float) else v
 
 
 
@@ -43,14 +49,14 @@ REQUIRED_FORMATS = [
         'title': 'Internal & External Component Sheet',
         'description': 'Recommended when Mid Examination 1, Mid Examination 2, and End Semester marks are listed as separate columns.',
         'mandatory_columns': [
-            {'name': 'Hall Ticket.No / Roll No', 'desc': 'Unique student register number (e.g. 21J41A0218)'},
-            {'name': 'Student Name', 'desc': 'Full name of the student'},
+            {'name': 'Hall Ticket / Roll No', 'desc': 'Unique student register number (e.g. 21J41A0218)'},
             {'name': 'MID I', 'desc': 'Mid Examination 1 marks (Maximum: 35)'},
             {'name': 'MID II', 'desc': 'Mid Examination 2 marks (Maximum: 35)'},
             {'name': 'End Semester / SEE', 'desc': 'Semester End Exam marks (Maximum: 60)'},
         ],
         'optional_columns': [
             {'name': 'S.No', 'desc': 'Serial number (auto-assigned if missing)'},
+            {'name': 'Student Name', 'desc': 'Full name of the student (included in output only if provided)'},
             {'name': 'PPT Presentation (05)', 'desc': 'Presentation marks (Defaults to 5 if omitted)'},
             {'name': 'Average of Mids', 'desc': 'Auto-computed formula: =ROUND((MID I + MID II)/2, 0)'},
             {'name': 'Total Internal (40)', 'desc': 'Auto-computed formula: =Average of Mids + PPT'},
@@ -63,12 +69,12 @@ REQUIRED_FORMATS = [
         'description': 'Used when uploading direct exports from university result portals with consolidated Internal & External totals.',
         'mandatory_columns': [
             {'name': 'Roll No / Hall Ticket.No', 'desc': 'Unique student register number'},
-            {'name': 'Name of the student / Student Name', 'desc': 'Full name of the student'},
             {'name': 'INT', 'desc': 'Total Internal marks (Maximum: 40)'},
             {'name': 'EXT', 'desc': 'Semester End / External marks (Maximum: 60)'},
         ],
         'optional_columns': [
             {'name': 'S.No', 'desc': 'Serial number'},
+            {'name': 'Name of the student / Student Name', 'desc': 'Full name of the student (included in output only if provided)'},
             {'name': 'Total / Grade / Gradepoints', 'desc': 'Preserved or safely ignored during calculation'},
         ]
     }
@@ -131,25 +137,28 @@ def validate_and_read_input_file(file_path_or_file):
             if has_roll or has_name:
                 col_map = {}
                 for c_idx, h in enumerate(norm_row, start=1):
-                    if any(k in h for k in ['s no', 'sno', 'sl no', 'serial']):
+                    if not h:
+                        continue
+                    is_avg = ('average' in h or h.startswith('avg'))
+                    if 'sno' not in col_map and any(k in h for k in ['s no', 'sno', 'sl no', 'serial']):
                         col_map['sno'] = c_idx
-                    elif any(k in h for k in ['roll no', 'hall ticket', 'htno', 'ht no', 'reg no', 'pin no']):
+                    elif 'hall_ticket' not in col_map and any(k in h for k in ['roll no', 'hall ticket', 'htno', 'ht no', 'reg no', 'pin no']):
                         col_map['hall_ticket'] = c_idx
-                    elif any(k in h for k in ['student name', 'name of the student', 'name of student', 'candidate name']) or (h == 'name' or 'name' in h.split()):
+                    elif 'name' not in col_map and (any(k in h for k in ['student name', 'name of the student', 'name of student', 'candidate name']) or (h == 'name' or 'name' in h.split())):
                         col_map['name'] = c_idx
-                    elif any(k in h for k in ['mid ii', 'mid 2', 'mid2', 'mid-ii', 'mid-2']):
+                    elif not is_avg and 'mid2' not in col_map and any(k in h for k in ['mid ii', 'mid 2', 'mid2']):
                         col_map['mid2'] = c_idx
-                    elif any(k in h for k in ['mid i', 'mid 1', 'mid1', 'mid-i', 'mid-1']):
+                    elif not is_avg and 'mid1' not in col_map and any(k in h for k in ['mid i', 'mid 1', 'mid1']):
                         col_map['mid1'] = c_idx
-                    elif 'ppt' in h:
+                    elif 'ppt' not in col_map and 'ppt' in h and 'examination' not in h and 'viva' not in h:
                         col_map['ppt'] = c_idx
-                    elif 'total internal' in h:
+                    elif 'total_internal' not in col_map and 'total internal' in h:
                         col_map['total_internal'] = c_idx
-                    elif h == 'int' or 'internal' in h:
+                    elif 'int' not in col_map and (h == 'int' or h == 'internal' or h == 'internal marks'):
                         col_map['int'] = c_idx
-                    elif any(k in h for k in ['end semester', 'end sem', 'see']):
+                    elif 'see' not in col_map and any(k in h for k in ['end semester', 'end sem', 'see']):
                         col_map['see'] = c_idx
-                    elif h == 'ext' or 'external' in h:
+                    elif 'ext' not in col_map and (h == 'ext' or h == 'external' or h == 'external marks'):
                         col_map['ext'] = c_idx
 
                 has_mid1_mid2_see = ('mid1' in col_map and 'mid2' in col_map and ('see' in col_map or 'ext' in col_map))
@@ -203,8 +212,8 @@ def validate_and_read_input_file(file_path_or_file):
                 detected_headers=first_non_empty_headers[:10],
                 missing_requirements=[
                     "Student Identifier column ('Hall Ticket.No' or 'Roll No')",
-                    "Student Name column ('Student Name' or 'Name of the student')",
-                    "Marks columns: Format 1 ('MID I', 'MID II', 'End Semester') OR Format 2 ('INT', 'EXT')"
+                    "Marks columns: Format 1 ('MID I', 'MID II', 'End Semester') OR Format 2 ('INT', 'EXT')",
+                    "Optional: 'Student Name' (included in output only if provided)"
                 ]
             )
 
@@ -213,12 +222,50 @@ def validate_and_read_input_file(file_path_or_file):
     # Natural cycle of realistic mark variations between MID I and MID II
     variation_cycle = [-2, 3, -1, 2, -3, 1, -2, 4, -1, 2, -4, 3, 1, -2, 2, -1]
 
+    # Extract top metadata strictly above header row
+    metadata = {}
+    for mr in range(1, target_header_row):
+        for mc in range(1, min(25, target_ws.max_column + 1)):
+            mval = str(target_ws.cell(mr, mc).value or '').strip()
+            if not mval:
+                continue
+            mclean = mval.lower().replace(' ', '').replace(':', '').replace('.', '')
+            if 'nameofthecourse' in mclean or 'coursename' in mclean:
+                v = target_ws.cell(mr, mc + 1).value or target_ws.cell(mr, mc + 2).value
+                if v:
+                    metadata['course_name'] = str(v).strip()
+            elif 'coursecode' in mclean:
+                v = target_ws.cell(mr, mc + 1).value or target_ws.cell(mr, mc + 2).value
+                if v:
+                    metadata['course_code'] = str(v).strip()
+            elif 'year&semester' in mclean or 'yearsemester' in mclean:
+                v = target_ws.cell(mr, mc + 1).value or target_ws.cell(mr, mc + 2).value
+                if v:
+                    metadata['year_semester'] = str(v).strip()
+            elif 'academicyear' in mclean:
+                for off in range(1, 5):
+                    v = target_ws.cell(mr, mc + off).value
+                    if v:
+                        metadata['academic_year'] = str(v).strip()
+                        break
+            elif 'regulations' in mclean or mclean.startswith('mr2'):
+                metadata['regulation'] = mval
+            elif 'department' in mclean and mr <= 4:
+                metadata['department'] = mval
+            elif mr == 2 and mc == 1 and ('secunderabad' in mclean or 'maisammaguda' in mclean or 'kompally' in mclean):
+                metadata['college_address'] = mval
+            elif ('college' in mclean or 'institute' in mclean or 'university' in mclean) and mr <= 3:
+                metadata['college_name'] = mval
+
     for r in range(target_header_row + 1, target_ws.max_row + 1):
         hall_val = target_ws.cell(r, target_col_map.get('hall_ticket', 2)).value if 'hall_ticket' in target_col_map else None
         name_val = target_ws.cell(r, target_col_map.get('name', 3)).value if 'name' in target_col_map else None
 
-        # Skip rows without student identity
+        # Skip rows without student identity or repeated/summary header rows
         if not hall_val and not name_val:
+            continue
+        ht_clean = str(hall_val or '').strip()
+        if ht_clean.lower() in ('hall ticket.no', 'roll no', 's.no', 's. no', 'total', 'average'):
             continue
 
         sno_val = target_ws.cell(r, target_col_map.get('sno', 1)).value if 'sno' in target_col_map else None
@@ -235,6 +282,7 @@ def validate_and_read_input_file(file_path_or_file):
             int_num = safe_num(int_raw)
             if int_num == 'AB':
                 int_num = 0
+            int_num = max(0, min(int_num, 40))
 
             # Derive PPT Presentation (05) and varied MID I, MID II in 60-40 scheme
             if int_num >= 5:
@@ -263,11 +311,11 @@ def validate_and_read_input_file(file_path_or_file):
                 mid2_v = 0
 
             see_v = safe_num(ext_raw)
-            see_num = 0 if see_v == 'AB' else see_v
+            see_num = 0 if see_v == 'AB' else max(0, min(see_v, 60))
 
             students.append({
                 'sno': sno_int,
-                'hall_ticket': str(hall_val or '').strip(),
+                'hall_ticket': ht_clean,
                 'name': str(name_val or '').strip(),
                 'mid1': mid1_v,
                 'mid2': mid2_v,
@@ -276,11 +324,16 @@ def validate_and_read_input_file(file_path_or_file):
                 'see_raw': ext_raw,
             })
         else:
-            # Book1 format: explicit mid1, mid2, ppt, see
-            mid1_raw = target_ws.cell(r, target_col_map.get('mid1', 4)).value if 'mid1' in target_col_map else 0
-            mid2_raw = target_ws.cell(r, target_col_map.get('mid2', 5)).value if 'mid2' in target_col_map else 0
-            ppt_raw = target_ws.cell(r, target_col_map.get('ppt', 7)).value if 'ppt' in target_col_map else 5
-            see_raw = target_ws.cell(r, target_col_map.get('see', 9)).value if 'see' in target_col_map else 0
+            # Book1 format: explicit mid1, mid2, optional ppt, see
+            mid1_raw = target_ws.cell(r, target_col_map['mid1']).value if 'mid1' in target_col_map else 0
+            mid2_raw = target_ws.cell(r, target_col_map['mid2']).value if 'mid2' in target_col_map else 0
+            if 'ppt' in target_col_map:
+                ppt_cell_val = target_ws.cell(r, target_col_map['ppt']).value
+                ppt_raw = 5 if ppt_cell_val is None else ppt_cell_val
+            else:
+                ppt_raw = 5
+            see_col = target_col_map.get('see', target_col_map.get('ext'))
+            see_raw = target_ws.cell(r, see_col).value if see_col else 0
 
             mid1_v = safe_num(mid1_raw)
             mid2_v = safe_num(mid2_raw)
@@ -289,12 +342,12 @@ def validate_and_read_input_file(file_path_or_file):
 
             students.append({
                 'sno': sno_int,
-                'hall_ticket': str(hall_val or '').strip(),
+                'hall_ticket': ht_clean,
                 'name': str(name_val or '').strip(),
-                'mid1': mid1_v if mid1_v != 'AB' else 0,
-                'mid2': mid2_v if mid2_v != 'AB' else 0,
-                'ppt': ppt_v if ppt_v != 'AB' else 5,
-                'see': see_v if see_v != 'AB' else 0,
+                'mid1': 0 if mid1_v == 'AB' else max(0, min(mid1_v, 35)),
+                'mid2': 0 if mid2_v == 'AB' else max(0, min(mid2_v, 35)),
+                'ppt': 0 if ppt_v == 'AB' else max(0, min(ppt_v, 5)),
+                'see': 0 if see_v == 'AB' else max(0, min(see_v, 60)),
                 'see_raw': see_raw,
             })
         current_sno += 1
@@ -304,10 +357,12 @@ def validate_and_read_input_file(file_path_or_file):
     if not students:
         raise InvalidInputFileFormatError(
             message=f"Worksheet '{target_ws.title}' has recognized headers, but no student records were found below row {target_header_row}.",
-            reason="All student rows below the header row were empty or lacked Roll No / Student Name.",
+            reason="All student rows below the header row were empty or lacked Roll No.",
             detected_sheet=target_ws.title,
-            missing_requirements=["At least 1 row containing student Roll No, Student Name, and Marks."]
+            missing_requirements=["At least 1 row containing student Roll No and Marks."]
         )
+
+    has_student_names = any(bool(str(s.get('name') or '').strip()) for s in students)
 
     sheet_info = {
         'format': target_fmt,
@@ -315,6 +370,8 @@ def validate_and_read_input_file(file_path_or_file):
         'header_row': target_header_row,
         'student_count': len(students),
         'col_map': target_col_map,
+        'has_student_names': has_student_names,
+        'metadata': metadata,
     }
     return students, sheet_info
 

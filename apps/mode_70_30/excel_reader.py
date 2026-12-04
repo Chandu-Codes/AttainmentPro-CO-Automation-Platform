@@ -7,41 +7,65 @@ logger = logging.getLogger(__name__)
 def clean_mark(value):
     """
     Cleans raw mark value from excel sheet.
-    Converts 'AB', 'A', None, or empty string to 0.
+    Converts absent/malpractice indicators ('AB', 'A', 'MP', '-', None, '') to 0.
     Otherwise converts to integer.
     """
     if value is None:
         return 0
     val_str = str(value).strip().upper()
-    if val_str in ('AB', 'A', 'ABSENT', 'ABS', '', 'NONE'):
+    if val_str in ('AB', 'A', 'ABSENT', 'ABS', '', 'NONE', '-', 'NA', 'N/A', 'MP', 'MALPRACTICE'):
         return 0
     try:
         return int(round(float(value)))
-    except ValueError:
+    except (ValueError, TypeError):
         return 0
+
+
+def _normalize_header(val):
+    if val is None:
+        return ''
+    s = str(val).strip().lower()
+    s = re.sub(r'\([^)]*\)', '', s)
+    return s.replace(' ', '').replace('.', '').replace('-', '').replace('_', '').replace(':', '')
+
 
 def parse_input_book(filepath):
     """
     Parses the raw input Excel file for 70-30 mode.
     Supports both:
     1. Full institutional workbooks with question-level columns (MID I, MID II, SEE Part B)
-    2. Simple summary-only workbooks with columns: S. No, Hall Ticket / Roll No, MID I, MID II, End Semester.
+    2. Simple summary-only workbooks with columns: S. No, Hall Ticket / Roll No, [Optional: Student Name], MID I, MID II, End Semester.
     
-    Returns a dictionary with parsed students, metadata, and audit logs.
+    Returns a dictionary with parsed students, metadata, has_student_names, and audit logs.
     """
     wb = openpyxl.load_workbook(filepath, data_only=True)
     sheet = wb['1'] if '1' in wb.sheetnames else wb.active
 
     # ----------------------------------------------------
-    # 1. Extract Workbook Metadata (Rows 1 to 10)
+    # 1. Locate Student Table Header Row
+    # ----------------------------------------------------
+    header_row_idx = 1
+    for r in range(1, min(20, sheet.max_row + 1)):
+        row_vals = [str(sheet.cell(r, c).value or '').strip() for c in range(1, min(sheet.max_column + 1, 65))]
+        for val in row_vals:
+            v_clean = _normalize_header(val)
+            if 'hallticket' in v_clean or 'rollno' in v_clean or v_clean in ('roll', 'htno', 'regno', 'registrationno'):
+                header_row_idx = r
+                break
+        if header_row_idx > 1:
+            break
+
+    # ----------------------------------------------------
+    # 2. Extract Workbook Metadata (Strictly Above Header Row)
     # ----------------------------------------------------
     metadata = {}
-    for r in range(1, min(15, sheet.max_row + 1)):
+    for r in range(1, header_row_idx):
         for c in range(1, min(25, sheet.max_column + 1)):
             val = str(sheet.cell(r, c).value or '').strip()
+            if not val:
+                continue
             val_clean = val.lower().replace(' ', '').replace(':', '').replace('.', '')
             if 'nameofthecourse' in val_clean or 'coursename' in val_clean:
-                # Value could be in adjacent cell or merged offset
                 v = sheet.cell(r, c + 1).value or sheet.cell(r, c + 4).value
                 if v: metadata['course_name'] = str(v).strip()
             elif 'coursecode' in val_clean:
@@ -65,8 +89,10 @@ def parse_input_book(filepath):
                 metadata['regulation'] = val
             elif 'department' in val_clean and r <= 4:
                 metadata['department'] = val
-            elif 'college' in val_clean and r <= 3:
+            elif ('college' in val_clean or 'university' in val_clean) and r <= 3:
                 metadata['college_name'] = val
+            elif r == 2 and c == 1 and ('secunderabad' in val_clean or 'maisammaguda' in val_clean or 'kompally' in val_clean):
+                metadata['college_address'] = val
 
     # Extract additional metadata & PO/PSO mapping from 'Attainment of CO' sheet if present
     co_po_mapping = None
@@ -110,30 +136,40 @@ def parse_input_book(filepath):
                 co_po_mapping = extracted_map
 
     # ----------------------------------------------------
-    # 2. Locate Student Table Header Row
+    # 2b. Map Student Table Header Column Indexes
     # ----------------------------------------------------
-    header_row_idx = 1
-    for r in range(1, 15):
-        row_vals = [str(sheet.cell(r, c).value or '').strip() for c in range(1, sheet.max_column + 1)]
-        for val in row_vals:
-            v_clean = val.lower().replace(' ', '').replace('.', '').replace('-', '')
-            if 'hallticket' in v_clean or 'rollno' in v_clean:
-                header_row_idx = r
-                break
-        if header_row_idx > 1:
-            break
-
     headers = {}
     for c in range(1, sheet.max_column + 1):
         v = sheet.cell(header_row_idx, c).value
         if v:
-            headers[str(v).strip().lower().replace(' ', '').replace('.', '').replace('-', '')] = c
+            headers[_normalize_header(v)] = c
 
-    col_htno = headers.get('hallticketno', headers.get('rollno', headers.get('hallticket', 2)))
-    col_name = headers.get('studentname', headers.get('name', None))
-    col_mid1 = headers.get('midi', headers.get('mid1', 5 if 5 in headers.values() else 3))
-    col_mid2 = headers.get('midii', headers.get('mid2', 6 if 6 in headers.values() else 4))
-    col_see = headers.get('endsemester', headers.get('see', headers.get('endsem', 9 if 9 in headers.values() else 5)))
+    col_htno = None
+    col_name = None
+    col_mid1 = None
+    col_mid2 = None
+    col_see = None
+
+    for h, idx in headers.items():
+        if h in ('hallticketno', 'rollno', 'hallticket', 'htno', 'roll', 'regno', 'registrationno'):
+            col_htno = idx
+        elif h in ('studentname', 'name', 'nameofthestudent', 'student', 'candidatename'):
+            col_name = idx
+        elif h in ('midi', 'mid1', 'midterm1', 'midtermi', 'internal1'):
+            col_mid1 = idx
+        elif h in ('midii', 'mid2', 'midterm2', 'midtermii', 'internal2'):
+            col_mid2 = idx
+        elif h in ('endsemester', 'see', 'endsem', 'semesterend', 'endexam', 'external', 'ext'):
+            col_see = idx
+
+    if col_htno is None:
+        col_htno = headers.get('hallticketno', headers.get('rollno', headers.get('hallticket', 2)))
+    if col_mid1 is None:
+        col_mid1 = 5 if 5 in headers.values() else 3
+    if col_mid2 is None:
+        col_mid2 = 6 if 6 in headers.values() else 4
+    if col_see is None:
+        col_see = 9 if 9 in headers.values() else 5
 
     # ----------------------------------------------------
     # 3. Detect Question-Wise Columns
@@ -249,11 +285,14 @@ def parse_input_book(filepath):
     if len(students) == 0:
         raise ValueError("No student records could be parsed from the 70-30 input sheet. Please check headers ('Hall Ticket.No', 'MID I', 'MID II', 'End Semester').")
 
+    has_student_names = any(bool(str(s.get('student_name') or '').strip()) for s in students)
+
     return {
         'students': students,
         'student_strength': len(students),
         'metadata': metadata,
         'has_question_marks': has_question_marks,
+        'has_student_names': has_student_names,
         'co_po_mapping': co_po_mapping,
         'audit_logs': audit_logs,
     }

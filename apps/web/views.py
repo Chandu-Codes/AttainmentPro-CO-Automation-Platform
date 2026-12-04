@@ -37,9 +37,14 @@ MODE_INFO = {
         'default_ay': '2021-2022',
         'default_sem': 'II Year & I Sem',
         'columns_required': [
-            'S. No', 'Hall Ticket.No / Roll No', 'MID I (Max: 50)', 'MID II (Max: 50)', 'End Semester / SEE (Max: 70)'
+            'S. No',
+            'Hall Ticket.No / Roll No',
+            'MID I (Max: 50)',
+            'MID II (Max: 50)',
+            'End Semester / SEE (Max: 70)',
+            'Student Name (Optional — included in output only if provided)',
         ],
-        'sample_filename': 'Input Book - DS.xlsx',
+        'sample_filename': 'Input-Book1(Pro-C).xlsx',
     },
     '60_40': {
         'code': '60_40',
@@ -57,7 +62,12 @@ MODE_INFO = {
         'default_ay': '2025-26',
         'default_sem': 'III & V',
         'columns_required': [
-            'Hall Ticket / Roll No', 'Student Name', 'MID I (Max: 35)', 'MID II (Max: 35)', 'End Semester (Max: 60)', 'PPT Viva (05 - Optional)'
+            'Hall Ticket / Roll No',
+            'MID I (Max: 35)',
+            'MID II (Max: 35)',
+            'End Semester (Max: 60)',
+            'PPT Viva (05 - Optional)',
+            'Student Name (Optional — included in output only if provided)',
         ],
         'sample_filename': 'Input-Book1 -(60-40).xlsx',
     },
@@ -101,7 +111,11 @@ MODE_INFO = {
         'default_ay': '2025-2026',
         'default_sem': 'III YEAR / V SEM',
         'columns_required': [
-            'Sl. No.', 'Reg. No.', 'Name', 'Int (40)', 'End Sem (60)'
+            'Sl. No.',
+            'Reg. No.',
+            'Int (40)',
+            'End Sem (60)',
+            'Name (Optional — included in output only if provided)',
         ],
         'sample_filename': 'Input-Book LAB.xlsx',
     }
@@ -427,6 +441,8 @@ def workflow_upload(request, attainment_type):
             config.college_name = form.cleaned_data.get('college_name') or (
                 'MALLA REDDY (MR) DEEMED TO BE UNIVERSITY' if attainment_type == '50_50' else 'MALLA REDDY ENGINEERING COLLEGE (AUTONOMOUS)'
             )
+            if not config.college_address:
+                config.college_address = 'Maisammaguda, Dhulappally (via), Kompally (PO), Secunderabad -500100'
             config.faculty_name = form.cleaned_data.get('faculty_name') or (request.user.get_full_name() or 'Faculty In-Charge')
 
             # Save survey formulas across all modes
@@ -577,7 +593,7 @@ def workflow_results(request, report_id):
                     students = parsed.get('students', [])
                 elif report.attainment_type == '60_40':
                     from apps.mode_60_40.excel_reader import read_input_file
-                    students, _ = read_input_file(file_path)
+                    students = read_input_file(file_path)
                 elif report.attainment_type == '50_50':
                     from apps.mode_50_50.excel_reader import parse_input_book_50_50
                     parsed = parse_input_book_50_50(

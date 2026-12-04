@@ -11,7 +11,7 @@ from openpyxl.compat import safe_string
 from openpyxl.styles import Font
 from openpyxl.utils import get_column_letter
 
-from .excel_reader import read_input_file
+from .excel_reader import validate_and_read_input_file
 from .excel_writer import (
     CENTER,
     FONT_CELL,
@@ -19,14 +19,19 @@ from .excel_writer import (
     FONT_SUB,
     LEFT,
     _apply_border_range,
+    _col_idx,
+    _col_let,
+    _f,
     _merge_and_set,
+    _rng,
+    _shift_coord,
     build_sheet1_headers,
 )
 
 import apps.core.excel_utils
 
 
-def _write_student_row(ws, r, student, co_vals=None):
+def _write_student_row(ws, r, student, co_vals=None, has_student_names=True):
     """Write a single student data row to Sheet 1 using pure Excel formulas matching AC Machines format."""
     if co_vals is None:
         from .calc_engine import compute_co_values
@@ -34,177 +39,170 @@ def _write_student_row(ws, r, student, co_vals=None):
 
     see_raw = student.get('see_raw', student['see'])
     see_display = see_raw if isinstance(see_raw, str) and str(see_raw).strip().upper() == 'AB' else student['see']
+    max_table_col = 69 if has_student_names else 68
 
     ws.cell(row=r, column=1, value=student['sno']).font = FONT_CELL
     ws.cell(row=r, column=1).alignment = CENTER
     ws.cell(row=r, column=2, value=student['hall_ticket']).font = FONT_CELL
     ws.cell(row=r, column=2).alignment = CENTER
-    ws.cell(row=r, column=3, value=student['name']).font = FONT_CELL
-    ws.cell(row=r, column=3).alignment = LEFT
+    if has_student_names:
+        ws.cell(row=r, column=3, value=student.get('name', '')).font = FONT_CELL
+        ws.cell(row=r, column=3).alignment = LEFT
 
-    # Col D=MID I, E=MID II
-    ws.cell(row=r, column=4, value=student['mid1']).font = FONT_CELL
-    ws.cell(row=r, column=4).alignment = CENTER
-    ws.cell(row=r, column=5, value=student['mid2']).font = FONT_CELL
-    ws.cell(row=r, column=5).alignment = CENTER
+    # Col D=MID I, E=MID II (shifted -1 if no Student Name)
+    ws.cell(row=r, column=_col_idx(4, has_student_names), value=student['mid1']).font = FONT_CELL
+    ws.cell(row=r, column=_col_idx(4, has_student_names)).alignment = CENTER
+    ws.cell(row=r, column=_col_idx(5, has_student_names), value=student['mid2']).font = FONT_CELL
+    ws.cell(row=r, column=_col_idx(5, has_student_names)).alignment = CENTER
 
     # Col F=Average of Mids: =ROUND((D14+E14)/2,0)
-    ws.cell(row=r, column=6, value=f'=ROUND((D{r}+E{r})/2,0)').font = FONT_CELL
-    ws.cell(row=r, column=6).alignment = CENTER
+    ws.cell(row=r, column=_col_idx(6, has_student_names), value=_f(f'=ROUND((D{r}+E{r})/2,0)', has_student_names)).font = FONT_CELL
+    ws.cell(row=r, column=_col_idx(6, has_student_names)).alignment = CENTER
 
     # Col G=PPT Presentation (05)
-    ws.cell(row=r, column=7, value=student['ppt']).font = FONT_CELL
-    ws.cell(row=r, column=7).alignment = CENTER
+    ws.cell(row=r, column=_col_idx(7, has_student_names), value=student['ppt']).font = FONT_CELL
+    ws.cell(row=r, column=_col_idx(7, has_student_names)).alignment = CENTER
 
     # Col H=Total Internal (40): =F14+G14
-    ws.cell(row=r, column=8, value=f'=F{r}+G{r}').font = FONT_CELL
-    ws.cell(row=r, column=8).alignment = CENTER
+    ws.cell(row=r, column=_col_idx(8, has_student_names), value=_f(f'=F{r}+G{r}', has_student_names)).font = FONT_CELL
+    ws.cell(row=r, column=_col_idx(8, has_student_names)).alignment = CENTER
 
     # Col I=End Semester (60)
-    ws.cell(row=r, column=9, value=see_display).font = FONT_CELL
-    ws.cell(row=r, column=9).alignment = CENTER
+    ws.cell(row=r, column=_col_idx(9, has_student_names), value=see_display).font = FONT_CELL
+    ws.cell(row=r, column=_col_idx(9, has_student_names)).alignment = CENTER
 
     # TM columns for formula logic
     # U (col 21) = MID I Total, AG (col 33) = MID II Total, AR (col 44) = End Sem Total
-    ws.cell(row=r, column=21, value=student['mid1']).font = FONT_SM_NORM
-    ws.cell(row=r, column=21).alignment = CENTER
-    ws.cell(row=r, column=33, value=student['mid2']).font = FONT_SM_NORM
-    ws.cell(row=r, column=33).alignment = CENTER
+    ws.cell(row=r, column=_col_idx(21, has_student_names), value=student['mid1']).font = FONT_SM_NORM
+    ws.cell(row=r, column=_col_idx(21, has_student_names)).alignment = CENTER
+    ws.cell(row=r, column=_col_idx(33, has_student_names), value=student['mid2']).font = FONT_SM_NORM
+    ws.cell(row=r, column=_col_idx(33, has_student_names)).alignment = CENTER
     see_num = 0 if (isinstance(see_raw, str) and str(see_raw).strip().upper() == 'AB') else student['see']
-    ws.cell(row=r, column=44, value=see_num).font = FONT_SM_NORM
-    ws.cell(row=r, column=44).alignment = CENTER
+    ws.cell(row=r, column=_col_idx(44, has_student_names), value=see_num).font = FONT_SM_NORM
+    ws.cell(row=r, column=_col_idx(44, has_student_names)).alignment = CENTER
 
     # Derive component totals and question multipliers dynamically from row 13 (Max Marks row)
-    mid1_maxes = [ws.cell(row=13, column=c).value for c in range(10, 21)]
-    mid2_maxes = [ws.cell(row=13, column=c).value for c in range(22, 33)]
-    see_maxes = [ws.cell(row=13, column=c).value for c in range(34, 44)]
+    mid1_maxes = [ws.cell(row=13, column=_col_idx(c, has_student_names)).value for c in range(10, 21)]
+    mid2_maxes = [ws.cell(row=13, column=_col_idx(c, has_student_names)).value for c in range(22, 33)]
+    see_maxes = [ws.cell(row=13, column=_col_idx(c, has_student_names)).value for c in range(34, 44)]
 
     from .calc_engine import reconcile_marks
 
-    # MID I distribution (cols J to T = cols 10 to 20)
+    # MID I distribution (cols J to T = base cols 10 to 20)
     mid1_alloc = reconcile_marks(student['mid1'], mid1_maxes)
     for i, val in enumerate(mid1_alloc):
-        col = 10 + i
+        col = _col_idx(10 + i, has_student_names)
         ws.cell(row=r, column=col, value=val).font = FONT_SM_NORM
         ws.cell(row=r, column=col).alignment = CENTER
 
-    # MID II distribution (cols V to AF = cols 22 to 32)
+    # MID II distribution (cols V to AF = base cols 22 to 32)
     mid2_alloc = reconcile_marks(student['mid2'], mid2_maxes)
     for i, val in enumerate(mid2_alloc):
-        col = 22 + i
+        col = _col_idx(22 + i, has_student_names)
         ws.cell(row=r, column=col, value=val).font = FONT_SM_NORM
         ws.cell(row=r, column=col).alignment = CENTER
 
-    # SEE distribution (cols AH to AQ = cols 34 to 43)
+    # SEE distribution (cols AH to AQ = base cols 34 to 43)
     see_alloc = reconcile_marks(see_num, see_maxes)
     for i, val in enumerate(see_alloc):
-        col = 34 + i
+        col = _col_idx(34 + i, has_student_names)
         ws.cell(row=r, column=col, value=val).font = FONT_SM_NORM
         ws.cell(row=r, column=col).alignment = CENTER
 
-    # PPT Viva distribution (cols AS to AW = cols 45 to 49)
+    # PPT Viva distribution (cols AS to AW = base cols 45 to 49)
     for i in range(5):
-        col = 45 + i
-        ws.cell(row=r, column=col, value=f'=ROUND(G{r}/5,0)').font = FONT_SM_NORM
+        col = _col_idx(45 + i, has_student_names)
+        ws.cell(row=r, column=col, value=_f(f'=ROUND(G{r}/5,0)', has_student_names)).font = FONT_SM_NORM
         ws.cell(row=r, column=col).alignment = CENTER
 
-    # CO1 (AX, AY, AZ, BA -> cols 50 to 53)
-    # MID: J + M + N + R + AS (cols 10, 13, 14, 18, 45)
-    # SEE: AH + AM (cols 34, 39)
-    ws.cell(row=r, column=50, value=f'=J{r}+M{r}+N{r}+R{r}+AS{r}').font = FONT_CELL  # AX (MID)
-    ws.cell(row=r, column=51, value=f'=AH{r}+AM{r}').font = FONT_CELL  # AY (SEE)
-    ws.cell(row=r, column=52, value=f'=ROUND((AX{r}/15)*40+(AY{r}/12)*60,0)').font = FONT_CELL  # AZ (TS)
-    ws.cell(row=r, column=53, value=f'=IF((AZ{r}>=60),3,IF(AND(AZ{r}<60,AZ{r}>=50),2,IF(AZ{r}<50,1)))').font = Font(name='Times New Roman', size=11, bold=True)  # BA (AW)
-    for col in range(50, 54):
-        ws.cell(row=r, column=col).alignment = CENTER
+    # CO1 (AX, AY, AZ, BA -> base cols 50 to 53)
+    ws.cell(row=r, column=_col_idx(50, has_student_names), value=_f(f'=J{r}+M{r}+N{r}+R{r}+AS{r}', has_student_names)).font = FONT_CELL
+    ws.cell(row=r, column=_col_idx(51, has_student_names), value=_f(f'=AH{r}+AM{r}', has_student_names)).font = FONT_CELL
+    ws.cell(row=r, column=_col_idx(52, has_student_names), value=_f(f'=ROUND((AX{r}/15)*40+(AY{r}/12)*60,0)', has_student_names)).font = FONT_CELL
+    ws.cell(row=r, column=_col_idx(53, has_student_names), value=_f(f'=IF((AZ{r}>=60),3,IF(AND(AZ{r}<60,AZ{r}>=50),2,IF(AZ{r}<50,1)))', has_student_names)).font = Font(name='Times New Roman', size=11, bold=True)
+    for base_col in range(50, 54):
+        ws.cell(row=r, column=_col_idx(base_col, has_student_names)).alignment = CENTER
 
-    # CO2 (BB, BC, BD, BE -> cols 54 to 57)
-    # MID: K + O + P + S + AT (cols 11, 15, 16, 19, 46)
-    # SEE: AI + AN (cols 35, 40)
-    ws.cell(row=r, column=54, value=f'=K{r}+O{r}+P{r}+S{r}+AT{r}').font = FONT_CELL  # BB (MID)
-    ws.cell(row=r, column=55, value=f'=AI{r}+AN{r}').font = FONT_CELL  # BC (SEE)
-    ws.cell(row=r, column=56, value=f'=ROUND((BB{r}/15)*40+(BC{r}/12)*60,0)').font = FONT_CELL  # BD (TS)
-    ws.cell(row=r, column=57, value=f'=IF((BD{r}>=60),3,IF(AND(BD{r}<60,BD{r}>=50),2,IF(BD{r}<50,1)))').font = Font(name='Times New Roman', size=11, bold=True)  # BE (AW)
-    for col in range(54, 58):
-        ws.cell(row=r, column=col).alignment = CENTER
+    # CO2 (BB, BC, BD, BE -> base cols 54 to 57)
+    ws.cell(row=r, column=_col_idx(54, has_student_names), value=_f(f'=K{r}+O{r}+P{r}+S{r}+AT{r}', has_student_names)).font = FONT_CELL
+    ws.cell(row=r, column=_col_idx(55, has_student_names), value=_f(f'=AI{r}+AN{r}', has_student_names)).font = FONT_CELL
+    ws.cell(row=r, column=_col_idx(56, has_student_names), value=_f(f'=ROUND((BB{r}/15)*40+(BC{r}/12)*60,0)', has_student_names)).font = FONT_CELL
+    ws.cell(row=r, column=_col_idx(57, has_student_names), value=_f(f'=IF((BD{r}>=60),3,IF(AND(BD{r}<60,BD{r}>=50),2,IF(BD{r}<50,1)))', has_student_names)).font = Font(name='Times New Roman', size=11, bold=True)
+    for base_col in range(54, 58):
+        ws.cell(row=r, column=_col_idx(base_col, has_student_names)).alignment = CENTER
 
-    # CO3 (BF, BG, BH, BI -> cols 58 to 61)
-    # MID: L + Q + T + V + Y + AD + AU (cols 12, 17, 20, 22, 25, 30, 47)
-    # SEE: AJ + AO (cols 36, 41)
-    ws.cell(row=r, column=58, value=f'=L{r}+Q{r}+T{r}+V{r}+Y{r}+AD{r}+AU{r}').font = FONT_CELL  # BF (MID)
-    ws.cell(row=r, column=59, value=f'=AJ{r}+AO{r}').font = FONT_CELL  # BG (SEE)
-    ws.cell(row=r, column=60, value=f'=ROUND((BF{r}/15)*40+(BG{r}/12)*60,0)').font = FONT_CELL  # BH (TS)
-    ws.cell(row=r, column=61, value=f'=IF((BH{r}>=60),3,IF(AND(BH{r}<60,BH{r}>=50),2,IF(BH{r}<50,1)))').font = Font(name='Times New Roman', size=11, bold=True)  # BI (AW)
-    for col in range(58, 62):
-        ws.cell(row=r, column=col).alignment = CENTER
+    # CO3 (BF, BG, BH, BI -> base cols 58 to 61)
+    ws.cell(row=r, column=_col_idx(58, has_student_names), value=_f(f'=L{r}+Q{r}+T{r}+V{r}+Y{r}+AD{r}+AU{r}', has_student_names)).font = FONT_CELL
+    ws.cell(row=r, column=_col_idx(59, has_student_names), value=_f(f'=AJ{r}+AO{r}', has_student_names)).font = FONT_CELL
+    ws.cell(row=r, column=_col_idx(60, has_student_names), value=_f(f'=ROUND((BF{r}/15)*40+(BG{r}/12)*60,0)', has_student_names)).font = FONT_CELL
+    ws.cell(row=r, column=_col_idx(61, has_student_names), value=_f(f'=IF((BH{r}>=60),3,IF(AND(BH{r}<60,BH{r}>=50),2,IF(BH{r}<50,1)))', has_student_names)).font = Font(name='Times New Roman', size=11, bold=True)
+    for base_col in range(58, 62):
+        ws.cell(row=r, column=_col_idx(base_col, has_student_names)).alignment = CENTER
 
-    # CO4 (BJ, BK, BL, BM -> cols 62 to 65)
-    # MID: W + Z + AA + AE + AV (cols 23, 26, 27, 31, 48)
-    # SEE: AK + AP (cols 37, 42)
-    ws.cell(row=r, column=62, value=f'=W{r}+Z{r}+AA{r}+AE{r}+AV{r}').font = FONT_CELL  # BJ (MID)
-    ws.cell(row=r, column=63, value=f'=AK{r}+AP{r}').font = FONT_CELL  # BK (SEE)
-    ws.cell(row=r, column=64, value=f'=ROUND((BJ{r}/15)*40+(BK{r}/12)*60,0)').font = FONT_CELL  # BL (TS)
-    ws.cell(row=r, column=65, value=f'=IF((BL{r}>=60),3,IF(AND(BL{r}<60,BL{r}>=50),2,IF(BL{r}<50,1)))').font = Font(name='Times New Roman', size=11, bold=True)  # BM (AW)
-    for col in range(62, 66):
-        ws.cell(row=r, column=col).alignment = CENTER
+    # CO4 (BJ, BK, BL, BM -> base cols 62 to 65)
+    ws.cell(row=r, column=_col_idx(62, has_student_names), value=_f(f'=W{r}+Z{r}+AA{r}+AE{r}+AV{r}', has_student_names)).font = FONT_CELL
+    ws.cell(row=r, column=_col_idx(63, has_student_names), value=_f(f'=AK{r}+AP{r}', has_student_names)).font = FONT_CELL
+    ws.cell(row=r, column=_col_idx(64, has_student_names), value=_f(f'=ROUND((BJ{r}/15)*40+(BK{r}/12)*60,0)', has_student_names)).font = FONT_CELL
+    ws.cell(row=r, column=_col_idx(65, has_student_names), value=_f(f'=IF((BL{r}>=60),3,IF(AND(BL{r}<60,BL{r}>=50),2,IF(BL{r}<50,1)))', has_student_names)).font = Font(name='Times New Roman', size=11, bold=True)
+    for base_col in range(62, 66):
+        ws.cell(row=r, column=_col_idx(base_col, has_student_names)).alignment = CENTER
 
-    # CO5 (BN, BO, BP, BQ -> cols 66 to 69)
-    # MID: X + AB + AC + AF + AW (cols 24, 28, 29, 32, 49)
-    # SEE: AL + AQ (cols 38, 43)
-    ws.cell(row=r, column=66, value=f'=X{r}+AB{r}+AC{r}+AF{r}+AW{r}').font = FONT_CELL  # BN (MID)
-    ws.cell(row=r, column=67, value=f'=AL{r}+AQ{r}').font = FONT_CELL  # BO (SEE)
-    ws.cell(row=r, column=68, value=f'=ROUND((BN{r}/15)*40+(BO{r}/12)*60,0)').font = FONT_CELL  # BP (TS)
-    ws.cell(row=r, column=69, value=f'=IF((BP{r}>=60),3,IF(AND(BP{r}<60,BP{r}>=50),2,IF(BP{r}<50,1)))').font = Font(name='Times New Roman', size=11, bold=True)  # BQ (AW)
-    for col in range(66, 70):
-        ws.cell(row=r, column=col).alignment = CENTER
+    # CO5 (BN, BO, BP, BQ -> base cols 66 to 69)
+    ws.cell(row=r, column=_col_idx(66, has_student_names), value=_f(f'=X{r}+AB{r}+AC{r}+AF{r}+AW{r}', has_student_names)).font = FONT_CELL
+    ws.cell(row=r, column=_col_idx(67, has_student_names), value=_f(f'=AL{r}+AQ{r}', has_student_names)).font = FONT_CELL
+    ws.cell(row=r, column=_col_idx(68, has_student_names), value=_f(f'=ROUND((BN{r}/15)*40+(BO{r}/12)*60,0)', has_student_names)).font = FONT_CELL
+    ws.cell(row=r, column=_col_idx(69, has_student_names), value=_f(f'=IF((BP{r}>=60),3,IF(AND(BP{r}<60,BP{r}>=50),2,IF(BP{r}<50,1)))', has_student_names)).font = Font(name='Times New Roman', size=11, bold=True)
+    for base_col in range(66, 70):
+        ws.cell(row=r, column=_col_idx(base_col, has_student_names)).alignment = CENTER
 
     # Populate formula cache so values appear immediately in Protected View
     cache = getattr(ws, '_formula_values', None)
     if cache is not None:
-        cache[f'F{r}'] = co_vals['avg_mids']
-        cache[f'H{r}'] = co_vals['total_internal']
+        cache[_shift_coord(f'F{r}', has_student_names)] = co_vals['avg_mids']
+        cache[_shift_coord(f'H{r}', has_student_names)] = co_vals['total_internal']
         mid1_q_wise = student.get('mid1_q_wise')
         mid2_q_wise = student.get('mid2_q_wise')
         see_q_wise = student.get('see_q_wise')
-        cache[f'U{r}'] = sum(mid1_q_wise) if mid1_q_wise else student.get('mid1', 0)
-        cache[f'AG{r}'] = sum(mid2_q_wise) if mid2_q_wise else student.get('mid2', 0)
-        cache[f'AR{r}'] = sum(see_q_wise) if see_q_wise else student.get('see', 0)
+        cache[_shift_coord(f'U{r}', has_student_names)] = sum(mid1_q_wise) if mid1_q_wise else student.get('mid1', 0)
+        cache[_shift_coord(f'AG{r}', has_student_names)] = sum(mid2_q_wise) if mid2_q_wise else student.get('mid2', 0)
+        cache[_shift_coord(f'AR{r}', has_student_names)] = sum(see_q_wise) if see_q_wise else student.get('see', 0)
         for i, col_l in enumerate(['AS', 'AT', 'AU', 'AV', 'AW']):
-            cache[f'{col_l}{r}'] = co_vals['ppt_dist'][i]
+            cache[_shift_coord(f'{col_l}{r}', has_student_names)] = co_vals['ppt_dist'][i]
 
-        cache[f'AX{r}'] = co_vals['co1_mid']
-        cache[f'AY{r}'] = co_vals['co1_see']
-        cache[f'AZ{r}'] = co_vals['co1_ts']
-        cache[f'BA{r}'] = co_vals['co1_aw']
+        cache[_shift_coord(f'AX{r}', has_student_names)] = co_vals['co1_mid']
+        cache[_shift_coord(f'AY{r}', has_student_names)] = co_vals['co1_see']
+        cache[_shift_coord(f'AZ{r}', has_student_names)] = co_vals['co1_ts']
+        cache[_shift_coord(f'BA{r}', has_student_names)] = co_vals['co1_aw']
 
-        cache[f'BB{r}'] = co_vals['co2_mid']
-        cache[f'BC{r}'] = co_vals['co2_see']
-        cache[f'BD{r}'] = co_vals['co2_ts']
-        cache[f'BE{r}'] = co_vals['co2_aw']
+        cache[_shift_coord(f'BB{r}', has_student_names)] = co_vals['co2_mid']
+        cache[_shift_coord(f'BC{r}', has_student_names)] = co_vals['co2_see']
+        cache[_shift_coord(f'BD{r}', has_student_names)] = co_vals['co2_ts']
+        cache[_shift_coord(f'BE{r}', has_student_names)] = co_vals['co2_aw']
 
-        cache[f'BF{r}'] = co_vals['co3_mid']
-        cache[f'BG{r}'] = co_vals['co3_see']
-        cache[f'BH{r}'] = co_vals['co3_ts']
-        cache[f'BI{r}'] = co_vals['co3_aw']
+        cache[_shift_coord(f'BF{r}', has_student_names)] = co_vals['co3_mid']
+        cache[_shift_coord(f'BG{r}', has_student_names)] = co_vals['co3_see']
+        cache[_shift_coord(f'BH{r}', has_student_names)] = co_vals['co3_ts']
+        cache[_shift_coord(f'BI{r}', has_student_names)] = co_vals['co3_aw']
 
-        cache[f'BJ{r}'] = co_vals['co4_mid']
-        cache[f'BK{r}'] = co_vals['co4_see']
-        cache[f'BL{r}'] = co_vals['co4_ts']
-        cache[f'BM{r}'] = co_vals['co4_aw']
+        cache[_shift_coord(f'BJ{r}', has_student_names)] = co_vals['co4_mid']
+        cache[_shift_coord(f'BK{r}', has_student_names)] = co_vals['co4_see']
+        cache[_shift_coord(f'BL{r}', has_student_names)] = co_vals['co4_ts']
+        cache[_shift_coord(f'BM{r}', has_student_names)] = co_vals['co4_aw']
 
-        cache[f'BN{r}'] = co_vals['co5_mid']
-        cache[f'BO{r}'] = co_vals['co5_see']
-        cache[f'BP{r}'] = co_vals['co5_ts']
-        cache[f'BQ{r}'] = co_vals['co5_aw']
+        cache[_shift_coord(f'BN{r}', has_student_names)] = co_vals['co5_mid']
+        cache[_shift_coord(f'BO{r}', has_student_names)] = co_vals['co5_see']
+        cache[_shift_coord(f'BP{r}', has_student_names)] = co_vals['co5_ts']
+        cache[_shift_coord(f'BQ{r}', has_student_names)] = co_vals['co5_aw']
 
     ws.row_dimensions[r].height = 15.75
-    _apply_border_range(ws, r, r, 1, 69)
+    _apply_border_range(ws, r, r, 1, max_table_col)
 
 
-def _write_summary_rows(ws, first_data_row, last_data_row, config, summary=None, survey_values=None):
+def _write_summary_rows(ws, first_data_row, last_data_row, config, summary=None, survey_values=None, has_student_names=True):
     """Write summary/aggregate rows after student data matching AC Machines format exactly."""
     summary_row = last_data_row + 4
-    for col_l, label in [('AZ', 'C01'), ('BD', 'C02'), ('BH', 'C03'), ('BL', 'C04'), ('BP', 'C05')]:
+    for base_col_l, label in [('AZ', 'C01'), ('BD', 'C02'), ('BH', 'C03'), ('BL', 'C04'), ('BP', 'C05')]:
+        col_l = _col_let(base_col_l, has_student_names)
         end_col = get_column_letter(ws[col_l + '1'].column + 1)
         _merge_and_set(ws, f'{col_l}{summary_row}:{end_col}{summary_row}', label, FONT_SUB)
 
@@ -213,56 +211,64 @@ def _write_summary_rows(ws, first_data_row, last_data_row, config, summary=None,
     ld = last_data_row
 
     # Averages (divided by I5 which holds the total student strength)
-    for ts_col, aw_col in [('AZ', 'BA'), ('BD', 'BE'), ('BH', 'BI'), ('BL', 'BM'), ('BP', 'BQ')]:
+    base_co_pairs = [('AZ', 'BA'), ('BD', 'BE'), ('BH', 'BI'), ('BL', 'BM'), ('BP', 'BQ')]
+    for b_ts, b_aw in base_co_pairs:
+        ts_col = _col_let(b_ts, has_student_names)
+        aw_col = _col_let(b_aw, has_student_names)
         ws[f'{ts_col}{avg_row}'] = f'=SUM({ts_col}{fd}:{ts_col}{ld})/I5'
         ws[f'{ts_col}{avg_row}'].font = FONT_CELL
         ws[f'{ts_col}{avg_row}'].alignment = CENTER
+        ws[f'{ts_col}{avg_row}'].number_format = '0.00'
         ws[f'{aw_col}{avg_row}'] = f'=SUM({aw_col}{fd}:{aw_col}{ld})/I5'
         ws[f'{aw_col}{avg_row}'].font = FONT_CELL
         ws[f'{aw_col}{avg_row}'].alignment = CENTER
+        ws[f'{aw_col}{avg_row}'].number_format = '0.00'
 
     # Course End Survey row
     survey_row = avg_row + 2
-    _merge_and_set(ws, f'AP{survey_row}:AX{survey_row}', 'Course End Survey', FONT_SUB, CENTER)
+    _merge_and_set(ws, _rng(f'AP{survey_row}:AX{survey_row}', has_student_names), 'Course End Survey', FONT_SUB, CENTER)
 
-    ws[f'BA{survey_row}'] = f'={config.survey_co1}'
-    ws[f'BE{survey_row}'] = f'={config.survey_co2}'
-    ws[f'BI{survey_row}'] = f'={config.survey_co3}'
-    ws[f'BM{survey_row}'] = f'={config.survey_co4}'
-    ws[f'BQ{survey_row}'] = f'={config.survey_co5}'
-    for cl in ['BA', 'BE', 'BI', 'BM', 'BQ']:
-        ws[f'{cl}{survey_row}'].font = FONT_CELL
-        ws[f'{cl}{survey_row}'].alignment = CENTER
+    def _clean_formula(expr):
+        s = str(expr or '0').strip().lstrip('=').strip()
+        return f'={s or "0"}'
+
+    survey_fields = [config.survey_co1, config.survey_co2, config.survey_co3, config.survey_co4, config.survey_co5]
+    base_aw_cols = ['BA', 'BE', 'BI', 'BM', 'BQ']
+    shifted_aw_cols = [_col_let(c, has_student_names) for c in base_aw_cols]
+    for aw_col, s_expr in zip(shifted_aw_cols, survey_fields):
+        ws[f'{aw_col}{survey_row}'] = _clean_formula(s_expr)
+        ws[f'{aw_col}{survey_row}'].font = FONT_CELL
+        ws[f'{aw_col}{survey_row}'].alignment = CENTER
+        ws[f'{aw_col}{survey_row}'].number_format = '0.00'
 
     # CO ATTAINMENT (80% DIRECT AND 20% INDIRECT)
     att_row = survey_row + 2
-    _merge_and_set(ws, f'AJ{att_row}:AX{att_row}', 'CO ATTAINMENT (80% DIRECT AND 20% INDIRECT)', FONT_SUB, CENTER)
+    _merge_and_set(ws, _rng(f'AJ{att_row}:AX{att_row}', has_student_names), 'CO ATTAINMENT (80% DIRECT AND 20% INDIRECT)', FONT_SUB, CENTER)
 
-    ws[f'BA{att_row}'] = f'=0.8*BA{avg_row}+0.2*BA{survey_row}'
-    ws[f'BE{att_row}'] = f'=0.8*BE{avg_row}+0.2*BE{survey_row}'
-    ws[f'BI{att_row}'] = f'=0.8*BI{avg_row}+0.2*BI{survey_row}'
-    ws[f'BM{att_row}'] = f'=0.8*BM{avg_row}+0.2*BM{survey_row}'
-    ws[f'BQ{att_row}'] = f'=0.8*BQ{avg_row}+0.2*BQ{survey_row}'
-    for cl in ['BA', 'BE', 'BI', 'BM', 'BQ']:
-        ws[f'{cl}{att_row}'].font = FONT_CELL
-        ws[f'{cl}{att_row}'].alignment = CENTER
+    for aw_col in shifted_aw_cols:
+        ws[f'{aw_col}{att_row}'] = f'=0.8*{aw_col}{avg_row}+0.2*{aw_col}{survey_row}'
+        ws[f'{aw_col}{att_row}'].font = FONT_CELL
+        ws[f'{aw_col}{att_row}'].alignment = CENTER
+        ws[f'{aw_col}{att_row}'].number_format = '0.00'
 
     # Populate summary formula cache for Protected View
     cache = getattr(ws, '_formula_values', None)
     if cache is not None and summary and survey_values:
-        for co, ts_col, aw_col in [('co1', 'AZ', 'BA'), ('co2', 'BD', 'BE'), ('co3', 'BH', 'BI'), ('co4', 'BL', 'BM'), ('co5', 'BP', 'BQ')]:
+        for co, b_ts, b_aw in [('co1', 'AZ', 'BA'), ('co2', 'BD', 'BE'), ('co3', 'BH', 'BI'), ('co4', 'BL', 'BM'), ('co5', 'BP', 'BQ')]:
+            ts_col = _col_let(b_ts, has_student_names)
+            aw_col = _col_let(b_aw, has_student_names)
             cache[f'{ts_col}{avg_row}'] = summary.get(f'{co}_ts_avg', 0)
             cache[f'{aw_col}{avg_row}'] = summary.get(f'{co}_aw_avg', 0)
             cache[f'{aw_col}{survey_row}'] = survey_values.get(co, 0)
             cache[f'{aw_col}{att_row}'] = summary.get(f'{co}_final', 0)
 
     sig_row = att_row + 4
-    ws[f'C{sig_row}'] = 'Coordinator'
-    ws[f'C{sig_row}'].font = FONT_SUB
-    ws[f'AE{sig_row}'] = 'Coordinator'
-    ws[f'AE{sig_row}'].font = FONT_SUB
-    ws[f'BO{sig_row}'] = 'HOD'
-    ws[f'BO{sig_row}'].font = FONT_SUB
+    ws[_shift_coord(f'C{sig_row}', has_student_names)] = 'Coordinator'
+    ws[_shift_coord(f'C{sig_row}', has_student_names)].font = FONT_SUB
+    ws[_shift_coord(f'AE{sig_row}', has_student_names)] = 'Coordinator'
+    ws[_shift_coord(f'AE{sig_row}', has_student_names)].font = FONT_SUB
+    ws[_shift_coord(f'BO{sig_row}', has_student_names)] = 'HOD'
+    ws[_shift_coord(f'BO{sig_row}', has_student_names)].font = FONT_SUB
 
     return avg_row, survey_row, att_row
 
@@ -272,14 +278,14 @@ def _norm_po_key(k):
     return str(k).upper().replace('-', '').replace(' ', '').replace('_', '')
 
 
-def _build_sheet2(wb, ws1_name, config, first_data_row, last_data_row, att_row, summary=None):
+def _build_sheet2(wb, ws1_name, config, first_data_row, last_data_row, att_row, summary=None, has_student_names=True):
     """Build the 'Attainment of CO' sheet with native Excel formulas."""
     ws = wb.create_sheet('Attainment of CO')
     ws._formula_values = {}
     cache = ws._formula_values
 
-    _merge_and_set(ws, 'A1:R1', 'MALLA REDDY ENGINEERING COLLEGE (AUTONOMOUS)', Font(name='Times New Roman', size=14, bold=True))
-    _merge_and_set(ws, 'A2:R2', config.department, Font(name='Times New Roman', size=11))
+    _merge_and_set(ws, 'A1:R1', config.college_name or 'MALLA REDDY ENGINEERING COLLEGE (AUTONOMOUS)', Font(name='Times New Roman', size=14, bold=True))
+    _merge_and_set(ws, 'A2:R2', config.department or 'Department of Electrical and Electronics Engineering', Font(name='Times New Roman', size=11))
     _merge_and_set(ws, 'A3:R3', 'Level of Attainment of Course Outcome', FONT_SUB)
 
     _merge_and_set(ws, 'B4:C4', 'Academic year:', FONT_SUB, LEFT)
@@ -327,7 +333,7 @@ def _build_sheet2(wb, ws1_name, config, first_data_row, last_data_row, att_row, 
 
     fd = first_data_row
     ld = last_data_row
-    aw_cols = ['BA', 'BE', 'BI', 'BM', 'BQ']
+    aw_cols = [_col_let(c, has_student_names) for c in ['BA', 'BE', 'BI', 'BM', 'BQ']]
 
     for i, co_label in enumerate(['CO 1', 'CO 2', 'CO 3', 'CO 4', 'CO 5']):
         r = 11 + i
@@ -336,12 +342,15 @@ def _build_sheet2(wb, ws1_name, config, first_data_row, last_data_row, att_row, 
 
         _merge_and_set(ws, f'C{r}:D{r}', f"=COUNTIF('{ws1_name}'!{aw_col}{fd}:{aw_col}{ld},1)", FONT_CELL)
         _merge_and_set(ws, f'E{r}:F{r}', f'=(C{r}/D6)*100', FONT_CELL)
+        ws[f'E{r}'].number_format = '0.0'
 
         _merge_and_set(ws, f'G{r}:H{r}', f"=COUNTIF('{ws1_name}'!{aw_col}{fd}:{aw_col}{ld},2)", FONT_CELL)
         _merge_and_set(ws, f'I{r}:J{r}', f'=(G{r}/D6)*100', FONT_CELL)
+        ws[f'I{r}'].number_format = '0.0'
 
         _merge_and_set(ws, f'K{r}:L{r}', f"=COUNTIF('{ws1_name}'!{aw_col}{fd}:{aw_col}{ld},3)", FONT_CELL)
         _merge_and_set(ws, f'M{r}:N{r}', f'=(K{r}/D6)*100', FONT_CELL)
+        ws[f'M{r}'].number_format = '0.0'
 
         if summary:
             co_key = f'co{i+1}'
@@ -440,6 +449,7 @@ def _build_sheet2(wb, ws1_name, config, first_data_row, last_data_row, att_row, 
         ws.cell(row=r, column=2).alignment = CENTER
         ws.cell(row=r, column=3, value=f"='{ws1_name}'!{aw_cols[i]}{att_row}").font = FONT_CELL
         ws.cell(row=r, column=3).alignment = CENTER
+        ws.cell(row=r, column=3).number_format = '0.00'
         if summary:
             cache[f'C{r}'] = summary.get(f'co{i+1}_final', 0)
 
@@ -460,6 +470,7 @@ def _build_sheet2(wb, ws1_name, config, first_data_row, last_data_row, att_row, 
         col_l = get_column_letter(col)
         ws.cell(row=43, column=col, value=f'=IF(SUM({col_l}38:{col_l}42)=0,0,(SUM(C38*{col_l}38)+(C39*{col_l}39)+(C40*{col_l}40)+(C41*{col_l}41)+(C42*{col_l}42))/SUM({col_l}38:{col_l}42))').font = FONT_CELL
         ws.cell(row=43, column=col).alignment = CENTER
+        ws.cell(row=43, column=col).number_format = '0.00'
 
         po_att = 0.0
         if summary:
@@ -499,26 +510,30 @@ def _build_sheet2(wb, ws1_name, config, first_data_row, last_data_row, att_row, 
 
 def generate_report(input_file_path, config, output_path):
     """Generate the complete CO Attainment Excel report and preserve formulas."""
-    students = read_input_file(input_file_path)
+    students, sheet_info = validate_and_read_input_file(input_file_path)
+    has_student_names = sheet_info.get('has_student_names', any(bool(str(s.get('name') or '').strip()) for s in students))
 
-    # Sync total_students with actual number of extracted students
+    # Sync metadata / total_students from input if config fields are missing
+    meta = sheet_info.get('metadata', {})
+    update_fields = []
     if config.total_students != len(students):
         config.total_students = len(students)
+        update_fields.append('total_students')
+    for attr in ('course_name', 'course_code', 'academic_year', 'year_semester', 'department', 'regulation', 'college_name', 'college_address'):
+        if meta.get(attr) and not getattr(config, attr, ''):
+            setattr(config, attr, meta[attr])
+            update_fields.append(attr)
+    if update_fields:
         try:
-            config.save(update_fields=['total_students'])
+            config.save(update_fields=list(set(update_fields)))
         except (ValueError, AttributeError, OSError):
             pass
 
     # Pre-calculate student CO values and summary for formula caching in Protected View
     from .calc_engine import compute_co_values, compute_summary
+    from apps.mode_lab.calc_engine import safe_eval_survey
 
     all_co_data = [compute_co_values(s) for s in students]
-
-    def safe_eval_survey(s):
-        try:
-            return float(eval(str(s).strip()))
-        except (SyntaxError, ZeroDivisionError, TypeError, ValueError, NameError):
-            return 0.0
 
     survey_values = {
         'co1': safe_eval_survey(config.survey_co1),
@@ -535,16 +550,22 @@ def generate_report(input_file_path, config, output_path):
     ws.title = '1'
     ws._formula_values = {}
 
-    build_sheet1_headers(ws, config)
+    build_sheet1_headers(ws, config, has_student_names=has_student_names)
 
     first_data_row = 14
     for idx, student in enumerate(students):
         row_num = first_data_row + idx
-        _write_student_row(ws, row_num, student, co_vals=all_co_data[idx])
+        _write_student_row(ws, row_num, student, co_vals=all_co_data[idx], has_student_names=has_student_names)
 
     last_data_row = first_data_row + len(students) - 1
-    _avg_row, _survey_row, att_row = _write_summary_rows(ws, first_data_row, last_data_row, config, summary=summary, survey_values=survey_values)
-    po_attainments = _build_sheet2(wb, '1', config, first_data_row, last_data_row, att_row, summary=summary)
+    _avg_row, _survey_row, att_row = _write_summary_rows(
+        ws, first_data_row, last_data_row, config,
+        summary=summary, survey_values=survey_values, has_student_names=has_student_names
+    )
+    po_attainments = _build_sheet2(
+        wb, '1', config, first_data_row, last_data_row, att_row,
+        summary=summary, has_student_names=has_student_names
+    )
 
     # Formula Preservation settings
     wb.calculation.fullCalcOnLoad = True

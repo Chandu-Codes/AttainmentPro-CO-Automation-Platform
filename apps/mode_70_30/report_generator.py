@@ -147,12 +147,20 @@ def generate_70_30_report(config_id, uploaded_file_id, exact_match=True):
     if meta.get("college_name"):
         config.college_name = meta["college_name"]
         update_fields.append("college_name")
+    if meta.get("college_address"):
+        config.college_address = meta["college_address"]
+        update_fields.append("college_address")
     if meta.get("department"):
         config.department = meta["department"]
         update_fields.append("department")
     if meta.get("regulation"):
         config.regulation = meta["regulation"]
         update_fields.append("regulation")
+
+    parsed_mapping = parsed_data.get("co_po_mapping")
+    if parsed_mapping and (not config.co_po_mapping or not any(config.co_po_mapping.values())):
+        config.co_po_mapping = parsed_mapping
+        update_fields.append("co_po_mapping")
         
     config.save(update_fields=list(set(update_fields)))
     

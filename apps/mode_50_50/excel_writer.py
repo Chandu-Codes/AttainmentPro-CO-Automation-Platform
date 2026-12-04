@@ -59,7 +59,7 @@ def write_excel_report_50_50(config, students, output_path, exact_match=True):
     LAST_ROW = 13 + N
     summary_row = LAST_ROW + 3
 
-    has_student_names = any(bool(str(s.get('student_name') or '').strip()) for s in students)
+    has_student_names = any(bool(str(s.get('student_name') or s.get('name') or '').strip()) for s in students)
     max_table_col = 71 if has_student_names else 70
 
     def _col_idx(base_idx):
@@ -389,7 +389,7 @@ def write_excel_report_50_50(config, students, output_path, exact_match=True):
         sheet1.cell(r, 1, idx + 1).alignment = align_center
         sheet1.cell(r, 2, s['hall_ticket_no']).alignment = align_center
         if has_student_names:
-            sheet1.cell(r, 3, s.get('student_name', '')).alignment = align_left
+            sheet1.cell(r, 3, s.get('student_name') or s.get('name') or '').alignment = align_left
 
         sheet1.cell(r, _col_idx(4), _f(f"=G{r}")).alignment = align_center
         sheet1.cell(r, _col_idx(5), _f(f"=V{r}")).alignment = align_center
@@ -841,11 +841,15 @@ def write_excel_report_50_50(config, students, output_path, exact_match=True):
         apply_thin_borders(sheet2.cell(r, 3))
         cache2[f"C{r}"] = cache1.get(f"{aw_col}{summary_row}", 2.50)
 
-        # Weights per PO
+        # Weights per PO (normalized lookup supports both 'PO-1' and 'PO1')
+        def _norm_po_key(k):
+            return str(k).upper().replace('-', '').replace(' ', '').replace('_', '')
+
         row_map = po_weights_map.get(co_key, {})
+        norm_row_map = {_norm_po_key(k): v for k, v in row_map.items()}
         for p_idx, p_label in enumerate(po_cols):
             c = 4 + p_idx
-            w_val = row_map.get(p_label)
+            w_val = norm_row_map.get(_norm_po_key(p_label))
             if w_val is not None and str(w_val).strip() != "" and str(w_val).lower() != "none":
                 try: w_val = int(w_val)
                 except:

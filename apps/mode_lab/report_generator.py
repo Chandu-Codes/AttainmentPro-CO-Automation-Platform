@@ -1,7 +1,7 @@
 import os
 from django.conf import settings
 from apps.core.models import CourseConfig, UploadedFile, GeneratedReport, sanitize_filename
-from .excel_reader import read_input_excel
+from .excel_reader import parse_lab_input_excel
 from .calc_engine import calculate_co_attainment, calculate_po_attainment
 from .excel_writer import write_output_excel
 
@@ -22,13 +22,19 @@ def generate_lab_report(config_id, uploaded_file_id):
     input_path = uploaded_file.file.path
     
     # 1. Read input rows
-    students = read_input_excel(input_path)
+    students, sheet_info = parse_lab_input_excel(input_path)
     
-    # 2. Update Student Count in UploadedFile & Config
+    # 2. Update Student Count & empty metadata in UploadedFile & Config
     uploaded_file.student_count = len(students)
     uploaded_file.save(update_fields=['student_count'])
+    meta = sheet_info.get('metadata', {})
+    update_fields = ['total_students']
     config.total_students = len(students)
-    config.save(update_fields=['total_students'])
+    for attr in ('course_name', 'course_code', 'academic_year'):
+        if meta.get(attr) and not getattr(config, attr, ''):
+            setattr(config, attr, meta[attr])
+            update_fields.append(attr)
+    config.save(update_fields=update_fields)
     
     if len(students) == 0:
         raise ValueError("No student records could be successfully parsed from the uploaded Excel sheet. Please verify row structures.")

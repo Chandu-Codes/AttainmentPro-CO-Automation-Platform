@@ -1,4 +1,15 @@
+import math
 import re
+
+
+def excel_round(val):
+    """Excel-compatible half-away-from-zero integer rounding."""
+    if val is None:
+        return 0
+    if val >= 0:
+        return int(math.floor(float(val) + 0.5))
+    return int(math.ceil(float(val) - 0.5))
+
 
 def safe_eval_survey(formula_str):
     """
@@ -39,7 +50,12 @@ def calculate_co_attainment(students, survey_inputs):
     # Calculate direct levels for each student based on their marks sum
     direct_levels = []
     for s in students:
-        tot_mark = round(s['viva_10'] + s['day_to_day_10'] + s['int_10'] + s['lab_project_10'] + s['end_sem_60'], 0)
+        div4 = excel_round(s['int_40'] / 4.0) if 'int_40' in s else 0
+        v10 = s.get('viva_10', div4)
+        d10 = s.get('day_to_day_10', div4)
+        i10 = s.get('int_10', div4)
+        p10 = s.get('lab_project_10', div4)
+        tot_mark = excel_round(v10 + d10 + i10 + p10 + s['end_sem_60'])
         
         # Threshold logic: >=80 is Level 3, >=60 is Level 2, <60 is Level 1
         if tot_mark >= 80:

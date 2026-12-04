@@ -90,3 +90,95 @@ class Mode6040RegressionTests(TestCase):
         self.assertTrue(os.path.exists(report.file.path))
         up_file_daa.refresh_from_db()
         self.assertEqual(up_file_daa.student_count, 507)
+
+
+class Mode6040OptionalNameAndFormatTests(TestCase):
+    """Self-contained tests verifying optional Student Name, header hygiene, and formula correctness in 60-40."""
+
+    def test_unnamed_book1_omits_student_name_and_validates(self):
+        import io
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        wb_in = openpyxl.Workbook()
+        ws = wb_in.active
+        ws.append(["S. No", "Hall Ticket.No", "MID I (Max: 35)", "MID II (Max: 35)", "End Semester (Max: 60)"])
+        ws.append([1, "23J41A0201", 32, 30, 52])
+        ws.append([2, "23J41A0202", 18, 22, "AB"])
+        buf = io.BytesIO()
+        wb_in.save(buf)
+
+        cfg = CourseConfig.objects.create(
+            attainment_type="60_40",
+            course_name="Power Systems",
+            course_code="EE301",
+            academic_year="2025-26",
+            year_semester="III & I",
+            regulation="MR22 Regulations",
+            department="Department of Electrical and Electronics Engineering",
+            faculty_name="Dr. Faculty",
+            survey_co1="=((48/52)*3+(4/52)*2)",
+        )
+        up = UploadedFile.objects.create(
+            attainment_type="60_40",
+            course_config=cfg,
+            file=SimpleUploadedFile("unnamed_60_40.xlsx", buf.getvalue()),
+            original_filename="unnamed_60_40.xlsx",
+        )
+
+        report = generate_60_40_report(cfg.id, up.id)
+        self.assertIsNotNone(report)
+
+        wb_f = openpyxl.load_workbook(report.file.path, data_only=False)
+        wb_v = openpyxl.load_workbook(report.file.path, data_only=True)
+        ws1 = wb_f["1"]
+        ws2 = wb_f["Attainment of CO"]
+
+        self.assertEqual(ws1.max_column, 68)
+        headers_r9 = [ws1.cell(9, c).value for c in range(1, 10)]
+        self.assertNotIn("Student Name", headers_r9)
+        self.assertEqual(headers_r9[:8], [
+            "S. No", "Hall Ticket.No", "MID I", "MID II", "Average of Mids",
+            "PPT Presentation (05)", "Total Internal (40)", "End Semester (60)"
+        ])
+        # Shifted formulas in unnamed 68-col layout
+        self.assertEqual(ws1["E14"].value, "=ROUND((C14+D14)/2,0)")
+        self.assertEqual(ws1["G14"].value, "=E14+F14")
+        self.assertEqual(ws1["AW14"].value, "=I14+L14+M14+Q14+AR14")
+        self.assertEqual(ws1["AX14"].value, "=AG14+AL14")
+        self.assertEqual(ws1["AY14"].value, "=ROUND((AW14/15)*40+(AX14/12)*60,0)")
+        self.assertEqual(ws1["AZ14"].value, "=IF((AY14>=60),3,IF(AND(AY14<60,AY14>=50),2,IF(AY14<50,1)))")
+        # Survey formula must not start with '=='
+        self.assertEqual(ws1["AZ22"].value, "=((48/52)*3+(4/52)*2)")
+        self.assertEqual(ws2["C11"].value, "=COUNTIF('1'!AZ14:AZ15,1)")
+        self.assertIsNotNone(wb_v["Attainment of CO"]["D43"].value)
+
+    def test_unnamed_int_ext_result_sheet(self):
+        import io
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        wb_in = openpyxl.Workbook()
+        ws = wb_in.active
+        ws.append(["S.No", "Roll No", "INT", "EXT"])
+        ws.append([1, "24J41A0501", 39, 50])
+        ws.append([2, "24J41A0502", 20, "MP"])
+        buf = io.BytesIO()
+        wb_in.save(buf)
+
+        cfg = CourseConfig.objects.create(
+            attainment_type="60_40",
+            course_name="Design and Analysis of Algorithms",
+            course_code="CS501",
+            academic_year="2025-26",
+        )
+        up = UploadedFile.objects.create(
+            attainment_type="60_40",
+            course_config=cfg,
+            file=SimpleUploadedFile("unnamed_result_60_40.xlsx", buf.getvalue()),
+            original_filename="unnamed_result_60_40.xlsx",
+        )
+        report = generate_60_40_report(cfg.id, up.id)
+        wb_f = openpyxl.load_workbook(report.file.path, data_only=False)
+        ws1 = wb_f["1"]
+        self.assertEqual(ws1.max_column, 68)
+        self.assertEqual(ws1["C9"].value, "MID I")
+        self.assertEqual(ws1["H15"].value, 0)  # MP treated cleanly as 0 marks in SEE

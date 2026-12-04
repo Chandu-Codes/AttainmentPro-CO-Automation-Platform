@@ -176,15 +176,20 @@ def calculate_attainment_stats_50_50(students, config):
     po_stats = {}
     po_labels = ["PO-1", "PO-2", "PO-3", "PO-4", "PO-5", "PO-6", "PO-7", "PO-8", "PO-9", "PO-10", "PO-11", "PO-12", "PSO-1", "PSO-2", "PSO-3"]
 
+    def _norm_po_key(k):
+        return str(k).upper().replace('-', '').replace(' ', '').replace('_', '')
+
     mapping = config.co_po_mapping or {}
     for po in po_labels:
+        norm_po = _norm_po_key(po)
         numerator = 0.0
         denominator = 0.0
         for co_idx in range(1, 6):
             co_key = f"CO{co_idx}"
             attained_co = co_stats[co_key]["avg_attainment"]
             co_map = mapping.get(co_key, {})
-            weight = co_map.get(po)
+            norm_co_map = {_norm_po_key(k): v for k, v in co_map.items()}
+            weight = norm_co_map.get(norm_po)
 
             if weight is not None and str(weight).strip() != "" and str(weight).lower() != "none":
                 try:
