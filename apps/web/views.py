@@ -1,4 +1,5 @@
 import os
+import io
 import json
 import logging
 from django.shortcuts import render, redirect, get_object_or_404
@@ -640,23 +641,41 @@ def workflow_results(request, report_id):
 
 @login_required(login_url='login')
 def download_report(request, report_id, filename=None):
-    """Download the generated Excel report (protected)."""
+    """Download the generated Excel report (protected), with DB blob fallback."""
     report = get_object_or_404(GeneratedReport, id=report_id)
-    if not report.file or not os.path.exists(report.file.path):
-        raise Http404("The requested Excel report file does not exist on the server.")
-
     download_name = report.clean_download_name
     if not download_name.lower().endswith('.xlsx'):
         download_name += '.xlsx'
 
+    xlsx_content_type = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+
+    file_handle = None
+    if report.file:
+        try:
+            if os.path.exists(report.file.path):
+                file_handle = open(report.file.path, 'rb')
+        except Exception:
+            file_handle = None
+
+    if file_handle is None and report.report_blob:
+        file_handle = io.BytesIO(bytes(report.report_blob))
+
+    if file_handle is None:
+        raise Http404("The requested Excel report file does not exist on the server.")
+
     response = FileResponse(
-        open(report.file.path, 'rb'),
+        file_handle,
         as_attachment=True,
         filename=download_name,
-        content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        content_type=xlsx_content_type
     )
     response['Content-Disposition'] = f'attachment; filename="{download_name}"'
     return response
+
+
+def health_check(request):
+    """Lightweight unauthenticated readiness probe for Render health checks."""
+    return JsonResponse({'status': 'ok', 'service': 'attainmentpro'})
 
 
 @login_required(login_url='login')

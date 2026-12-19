@@ -2,8 +2,9 @@ from django.urls import path
 from apps.web import views
 
 urlpatterns = [
-    # Public Landing Page
+    # Public Landing Page & Health Check
     path('', views.landing, name='landing'),
+    path('healthz/', views.health_check, name='health_check'),
 
     # Authentication Routes
     path('signup/', views.signup_view, name='signup'),

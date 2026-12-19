@@ -1,3 +1,4 @@
+import os
 import uuid
 from django.db import models
 
@@ -162,6 +163,19 @@ class GeneratedReport(models.Model):
     po_attainments = models.JSONField(default=dict, blank=True)
     ml_insights = models.JSONField(default=dict, blank=True)
     ai_insights = models.JSONField(default=dict, blank=True)
+    report_blob = models.BinaryField(null=True, blank=True)
+
+    def save(self, *args, **kwargs):
+        # Cache generated .xlsx bytes in DB so downloads survive ephemeral container restarts
+        if self.file:
+            try:
+                file_path = self.file.path
+                if os.path.exists(file_path):
+                    with open(file_path, 'rb') as fh:
+                        self.report_blob = fh.read()
+            except Exception:
+                pass
+        super().save(*args, **kwargs)
 
     @property
     def clean_download_name(self):
