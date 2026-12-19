@@ -2,12 +2,14 @@ services:
   - type: web
     name: attainmentpro
     runtime: python
-    buildCommand: "./build.sh"
-    startCommand: "gunicorn config.wsgi:application"
+    buildCommand: "bash build.sh"
+    startCommand: "gunicorn config.wsgi:application --workers 1 --threads 4 --timeout 120 --bind 0.0.0.0:$PORT"
     plan: free
     envVars:
       - key: PYTHON_VERSION
         value: 3.12.3
+      - key: WEB_CONCURRENCY
+        value: "1"
       - key: SECRET_KEY
         generateValue: true
       - key: DEBUG
