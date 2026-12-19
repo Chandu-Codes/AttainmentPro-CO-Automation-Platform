@@ -1,6 +1,9 @@
 import os
 import uuid
+from django.contrib.auth.models import User
 from django.db import models
+from django.db.models.signals import post_delete
+from django.dispatch import receiver
 
 ATTAINMENT_TYPES = (
     ('70_30', '70-30 Attainment'),
@@ -54,8 +57,26 @@ def get_default_lab_survey_inputs():
         "CO5": "((42/50)*3+(5/50)*2+(3/50))"
     }
 
+class UserProfile(models.Model):
+    ROLE_CHOICES = (
+        ('Faculty', 'Faculty / Professor'),
+        ('HOD', 'Head of Department (HOD)'),
+        ('Coordinator', 'Accreditation / OBE Coordinator'),
+        ('Administrator', 'Institutional Administrator'),
+    )
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='profile')
+    department = models.CharField(max_length=150, default='', blank=True)
+    role = models.CharField(max_length=40, choices=ROLE_CHOICES, default='Faculty')
+    target_threshold = models.FloatField(default=2.0)
+    default_college = models.CharField(max_length=250, default='MALLA REDDY ENGINEERING COLLEGE (AUTONOMOUS)', blank=True)
+
+    def __str__(self):
+        return f"{self.user.username} ({self.role})"
+
+
 class CourseConfig(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    created_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name='course_configs')
     attainment_type = models.CharField(max_length=20, choices=ATTAINMENT_TYPES, default='70_30')
     course_name = models.CharField(max_length=200, default='', blank=True)
     course_code = models.CharField(max_length=50, default='', blank=True)
@@ -119,6 +140,7 @@ class UploadedFile(models.Model):
     )
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    created_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name='uploaded_files')
     attainment_type = models.CharField(max_length=20, choices=ATTAINMENT_TYPES, default='70_30')
     file = models.FileField(upload_to='uploads/')
     original_filename = models.CharField(max_length=255)
@@ -151,6 +173,7 @@ def sanitize_filename(name: str) -> str:
 
 class GeneratedReport(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    created_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name='generated_reports')
     attainment_type = models.CharField(max_length=20, choices=ATTAINMENT_TYPES, default='70_30')
     uploaded_file = models.OneToOneField(UploadedFile, on_delete=models.CASCADE, related_name='report')
     course_config = models.ForeignKey(CourseConfig, on_delete=models.CASCADE, related_name='reports')
@@ -191,3 +214,23 @@ class GeneratedReport(models.Model):
 
     def __str__(self):
         return f"Report: {self.filename} ({self.created_at.strftime('%Y-%m-%d %H:%M')})"
+
+
+def _delete_field_file(field):
+    if field:
+        try:
+            path = field.path
+            if path and os.path.isfile(path):
+                os.remove(path)
+        except Exception:
+            pass
+
+
+@receiver(post_delete, sender=UploadedFile)
+def cleanup_uploaded_file_on_delete(sender, instance, **kwargs):
+    _delete_field_file(instance.file)
+
+
+@receiver(post_delete, sender=GeneratedReport)
+def cleanup_generated_report_on_delete(sender, instance, **kwargs):
+    _delete_field_file(instance.file)

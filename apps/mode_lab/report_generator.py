@@ -85,6 +85,7 @@ def generate_lab_report(config_id, uploaded_file_id):
     report, created = GeneratedReport.objects.update_or_create(
         uploaded_file=uploaded_file,
         defaults={
+            'created_by': config.created_by,
             'attainment_type': 'LAB',
             'course_config': config,
             'file': report_file_rel,

@@ -534,6 +534,8 @@ def generate_report(input_file_path, config, output_path):
     from apps.mode_lab.calc_engine import safe_eval_survey
 
     all_co_data = [compute_co_values(s) for s in students]
+    for st, co_d in zip(students, all_co_data):
+        st['ts_list'] = [co_d['co1_ts'], co_d['co2_ts'], co_d['co3_ts'], co_d['co4_ts'], co_d['co5_ts']]
 
     survey_values = {
         'co1': safe_eval_survey(config.survey_co1),
@@ -646,6 +648,7 @@ def generate_60_40_report(config_id, uploaded_file_id):
     report, created = GeneratedReport.objects.update_or_create(
         uploaded_file=up_file,
         defaults={
+            'created_by': config.created_by,
             'attainment_type': '60_40',
             'course_config': config,
             'file': rel_path,

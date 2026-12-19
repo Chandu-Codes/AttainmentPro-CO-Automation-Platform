@@ -228,7 +228,7 @@
             <i class="fa-solid fa-users"></i>
         </div>
         <div>
-            <div class="journey-stat-val">500+</div>
+            <div class="journey-stat-val">{{ total_students_processed|default:0 }}</div>
             <div class="journey-stat-label">Students Processed</div>
         </div>
     </div>
@@ -238,7 +238,7 @@
             <i class="fa-regular fa-file-lines"></i>
         </div>
         <div>
-            <div class="journey-stat-val">50+</div>
+            <div class="journey-stat-val">{{ total_courses|default:0 }}</div>
             <div class="journey-stat-label">Courses Handled</div>
         </div>
     </div>
@@ -248,18 +248,18 @@
             <i class="fa-solid fa-chart-column"></i>
         </div>
         <div>
-            <div class="journey-stat-val">99%</div>
-            <div class="journey-stat-label">Accuracy Rate</div>
+            <div class="journey-stat-val">{{ total_reports|default:0 }}</div>
+            <div class="journey-stat-label">Reports Generated</div>
         </div>
     </div>
 
     <div class="journey-stat-card">
         <div class="journey-stat-icon" style="background-color: #f5f3ff; color: #7c3aed;">
-            <i class="fa-regular fa-clock"></i>
+            <i class="fa-solid fa-layer-group"></i>
         </div>
         <div>
-            <div class="journey-stat-val" style="font-size: 1.15rem; font-weight: 700;">Time Saved</div>
-            <div class="journey-stat-label">Hours of Manual Work</div>
+            <div class="journey-stat-val" style="font-size: 1.15rem; font-weight: 700;">4 Models</div>
+            <div class="journey-stat-label">70-30, 60-40, 50-50 &amp; Lab</div>
         </div>
     </div>
 </div>
@@ -329,10 +329,12 @@
                         <a href="{% url 'workflow_results' r.id %}" class="btn-icon-table me-1" title="View Calculated Attainment">
                             <i class="fa-solid fa-chart-column"></i>
                         </a>
-                        <a href="{% if r.clean_download_name %}{% url 'download_report_named' r.id r.clean_download_name %}{% else %}{% url 'download_report' r.id %}{% endif %}" download="{{ r.clean_download_name|default:'report.xlsx' }}" class="btn-icon-table" title="Download Excel (.xlsx)">
+                        <a href="{% if r.clean_download_name %}{% url 'download_report_named' r.id r.clean_download_name %}{% else %}{% url 'download_report' r.id %}{% endif %}" download="{{ r.clean_download_name|default:'report.xlsx' }}" class="btn-icon-table me-1" title="Download Excel (.xlsx)">
                             <i class="fa-solid fa-download"></i>
                         </a>
-
+                        <a href="{% url 'download_report_pdf' r.id %}" class="btn-icon-table" title="Export PDF Summary">
+                            <i class="fa-regular fa-file-pdf text-danger"></i>
+                        </a>
                     </td>
                 </tr>
                 {% endfor %}

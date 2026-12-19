@@ -1,12 +1,18 @@
 import os
 import shutil
+import tempfile
 import openpyxl
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from apps.core.models import CourseConfig, UploadedFile, GeneratedReport
 from apps.mode_60_40.report_generator import generate_60_40_report
 
+
 class Mode6040RegressionTests(TestCase):
     def setUp(self):
+        self.temp_media = tempfile.mkdtemp()
+        self._media_override = override_settings(MEDIA_ROOT=self.temp_media)
+        self._media_override.enable()
+
         self.config = CourseConfig.objects.create(
             attainment_type='60_40',
             course_name='AC Machines',
@@ -18,23 +24,27 @@ class Mode6040RegressionTests(TestCase):
             faculty_name='Dr. P. Marimuthu',
             total_students=66
         )
-        
+
         sample_src = os.path.abspath(os.path.join(
-            os.path.dirname(__file__), '..', '..', 'CO Attainment Automation (60-40)', 'Input-Book1 -(60-40).xlsx'
+            os.path.dirname(__file__), 'fixtures', 'Input-Book1-(60-40).xlsx'
         ))
         self.assertTrue(os.path.exists(sample_src), f"Sample source {sample_src} does not exist")
-        
-        media_uploads = os.path.join('media', 'uploads')
+
+        media_uploads = os.path.join(self.temp_media, 'uploads')
         os.makedirs(media_uploads, exist_ok=True)
         dest = os.path.join(media_uploads, 'test_input_60_40.xlsx')
         shutil.copy(sample_src, dest)
-        
+
         self.up_file = UploadedFile.objects.create(
             attainment_type='60_40',
             file='uploads/test_input_60_40.xlsx',
             original_filename='Input-Book1 -(60-40).xlsx',
             course_config=self.config
         )
+
+    def tearDown(self):
+        self._media_override.disable()
+        shutil.rmtree(self.temp_media, ignore_errors=True)
 
     def test_pipeline_output_structure_and_formulas(self):
         report = generate_60_40_report(self.config.id, self.up_file.id)
@@ -67,16 +77,34 @@ class Mode6040RegressionTests(TestCase):
         self.assertEqual(ws2['K11'].value, "=COUNTIF('1'!BA14:BA79,3)")
 
     def test_pipeline_result_sheet_format(self):
+        media_uploads = os.path.join(self.temp_media, 'uploads')
+        os.makedirs(media_uploads, exist_ok=True)
+        dest = os.path.join(media_uploads, 'test_daa_result.xlsx')
+
+        local_fixture = os.path.abspath(os.path.join(os.path.dirname(__file__), 'fixtures', 'DAA_RESULT.xlsx'))
         daa_src = os.path.abspath(os.path.join(
             os.path.dirname(__file__), '..', '..', 'CO Attainment Automation (60-40)', 'DAA RESULT.xlsx'
         ))
-        if not os.path.exists(daa_src):
-            return
+        copied = False
+        expected_count = 507
+        for src in (local_fixture, daa_src):
+            try:
+                if os.path.exists(src):
+                    shutil.copy(src, dest)
+                    copied = True
+                    break
+            except (PermissionError, OSError):
+                continue
 
-        media_uploads = os.path.join('media', 'uploads')
-        os.makedirs(media_uploads, exist_ok=True)
-        dest = os.path.join(media_uploads, 'test_daa_result.xlsx')
-        shutil.copy(daa_src, dest)
+        if not copied:
+            wb_syn = openpyxl.Workbook()
+            ws_syn = wb_syn.active
+            ws_syn.title = 'RESULT'
+            ws_syn.append(['S.No', 'Roll No', 'INT', 'EXT'])
+            expected_count = 25
+            for i in range(1, expected_count + 1):
+                ws_syn.append([i, f'22J41A05{i:02d}', 28 + (i % 10), 40 + (i % 18)])
+            wb_syn.save(dest)
 
         up_file_daa = UploadedFile.objects.create(
             attainment_type='60_40',
@@ -89,7 +117,7 @@ class Mode6040RegressionTests(TestCase):
         self.assertIsNotNone(report)
         self.assertTrue(os.path.exists(report.file.path))
         up_file_daa.refresh_from_db()
-        self.assertEqual(up_file_daa.student_count, 507)
+        self.assertEqual(up_file_daa.student_count, expected_count)
 
 
 class Mode6040OptionalNameAndFormatTests(TestCase):

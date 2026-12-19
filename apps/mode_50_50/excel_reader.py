@@ -1,6 +1,7 @@
 import openpyxl
 import re
 import logging
+from apps.core.excel_utils import load_workbook_safe
 from .calc_engine import (
     distribute_mid1,
     distribute_mid2,
@@ -194,7 +195,7 @@ def parse_input_book_50_50(filepath, target_course_code=None, target_course_name
 
     Returns a structured dictionary with students, metadata, co_po_mapping, has_student_names, and audit logs.
     """
-    wb = openpyxl.load_workbook(filepath, data_only=True)
+    wb = load_workbook_safe(filepath, data_only=True)
 
     # ----------------------------------------------------
     # Select appropriate sheet

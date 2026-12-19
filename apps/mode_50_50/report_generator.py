@@ -151,6 +151,7 @@ def generate_50_50_report(config_id, uploaded_file_id, exact_match=True):
     report, created = GeneratedReport.objects.update_or_create(
         uploaded_file=up_file,
         defaults={
+            'created_by': config.created_by,
             'attainment_type': '50_50',
             'course_config': config,
             'file': rel_path,

@@ -51,6 +51,7 @@ def calculate_attainment_stats(students, config, exact_match=True):
 
             # Total scaled score: Round((MID/20)*30 + (SEE/14)*70, 0)
             ts = int(round((mid_score / 20.0) * 30.0 + (see_score / 14.0) * 70.0 + 1e-9))
+            s.setdefault("ts_list", [0] * 5)[co_idx - 1] = ts
             
             # Attainment Level: >=60 -> Level 3; >=50 and <60 -> Level 2; <50 -> Level 1
             if ts >= 60:
@@ -225,6 +226,7 @@ def generate_70_30_report(config_id, uploaded_file_id, exact_match=True):
     report, created = GeneratedReport.objects.update_or_create(
         uploaded_file=up_file,
         defaults={
+            'created_by': config.created_by,
             'attainment_type': '70_30',
             'course_config': config,
             'file': rel_path,

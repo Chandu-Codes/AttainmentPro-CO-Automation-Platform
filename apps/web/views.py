@@ -3,7 +3,7 @@ import io
 import json
 import logging
 from django.shortcuts import render, redirect, get_object_or_404
-from django.http import FileResponse, Http404, JsonResponse
+from django.http import FileResponse, HttpResponse, Http404, JsonResponse
 from django.contrib import messages
 from django.contrib.auth import login, logout, authenticate
 from django.contrib.auth.models import User
@@ -11,8 +11,14 @@ from django.contrib.auth.decorators import login_required
 from django.views.decorators.http import require_POST, require_http_methods
 from django.views.decorators.csrf import csrf_exempt
 from django.utils.http import url_has_allowed_host_and_scheme
+from django.db.models import Q, Sum
 
-from apps.core.models import CourseConfig, UploadedFile, GeneratedReport, ATTAINMENT_TYPES
+from apps.core.models import (
+    CourseConfig, UploadedFile, GeneratedReport, UserProfile, ATTAINMENT_TYPES,
+    get_default_70_30_po_mapping, get_default_60_40_po_mapping,
+    get_default_50_50_po_mapping, get_default_lab_po_mapping, sanitize_filename,
+)
+from apps.core.pdf_utils import build_report_summary_pdf
 from apps.web.forms import UploadWorkflowForm, SignUpForm, LoginForm
 from apps.mode_70_30.report_generator import generate_70_30_report
 from apps.mode_60_40.report_generator import generate_60_40_report
@@ -20,6 +26,44 @@ from apps.mode_lab.report_generator import generate_lab_report
 from apps.mode_50_50.report_generator import generate_50_50_report
 
 logger = logging.getLogger(__name__)
+
+
+def _get_user_profile(user):
+    if not user or not user.is_authenticated:
+        return None
+    profile, _ = UserProfile.objects.get_or_create(user=user)
+    return profile
+
+
+def _can_view_all_reports(user):
+    if user.is_superuser or user.is_staff:
+        return True
+    prof = _get_user_profile(user)
+    return bool(prof and prof.role in ('Coordinator', 'Administrator'))
+
+
+def _accessible_reports_qs(user):
+    qs = GeneratedReport.objects.select_related('course_config', 'uploaded_file')
+    if _can_view_all_reports(user):
+        return qs
+    return qs.filter(Q(created_by=user) | Q(created_by__isnull=True))
+
+
+def _get_authorized_report(user, report_id):
+    report = get_object_or_404(GeneratedReport.objects.select_related('course_config', 'uploaded_file'), id=report_id)
+    if report.created_by and report.created_by != user and not _can_view_all_reports(user):
+        raise Http404("Report not found.")
+    return report
+
+
+def _default_po_mapping_for_mode(attainment_type):
+    if attainment_type == '60_40':
+        return get_default_60_40_po_mapping()
+    if attainment_type == '50_50':
+        return get_default_50_50_po_mapping()
+    if attainment_type == 'LAB':
+        return get_default_lab_po_mapping()
+    return get_default_70_30_po_mapping()
 
 MODE_INFO = {
     '70_30': {
@@ -182,6 +226,11 @@ def signup_view(request):
                 first_name=first_name,
                 last_name=last_name
             )
+            UserProfile.objects.create(
+                user=user,
+                department=(form.cleaned_data.get('department') or '').strip(),
+                role=form.cleaned_data.get('role') or 'Faculty',
+            )
 
             # Authenticate and establish session
             login(request, user)
@@ -302,6 +351,11 @@ def api_signup(request):
             first_name=first_name,
             last_name=last_name
         )
+        UserProfile.objects.create(
+            user=user,
+            department=(form.cleaned_data.get('department') or '').strip(),
+            role=form.cleaned_data.get('role') or 'Faculty',
+        )
         login(request, user)
         return JsonResponse({
             'status': 'success',
@@ -384,21 +438,27 @@ def api_me(request):
 @login_required(login_url='login')
 def dashboard(request):
     """Unified application dashboard (protected)."""
-    recent_reports = GeneratedReport.objects.select_related('course_config').order_by('-created_at')[:8]
-    total_reports = GeneratedReport.objects.count()
-    reports_70_30 = GeneratedReport.objects.filter(attainment_type='70_30').count()
-    reports_60_40 = GeneratedReport.objects.filter(attainment_type='60_40').count()
-    reports_50_50 = GeneratedReport.objects.filter(attainment_type='50_50').count()
-    reports_lab = GeneratedReport.objects.filter(attainment_type='LAB').count()
+    scoped = _accessible_reports_qs(request.user)
+    recent_reports = scoped.order_by('-created_at')[:8]
+    total_reports = scoped.count()
+    total_students_processed = scoped.aggregate(total=Sum('course_config__total_students'))['total'] or 0
+    total_courses = scoped.values('course_config_id').distinct().count()
+    reports_70_30 = scoped.filter(attainment_type='70_30').count()
+    reports_60_40 = scoped.filter(attainment_type='60_40').count()
+    reports_50_50 = scoped.filter(attainment_type='50_50').count()
+    reports_lab = scoped.filter(attainment_type='LAB').count()
 
     context = {
         'recent_reports': recent_reports,
         'total_reports': total_reports,
+        'total_students_processed': total_students_processed,
+        'total_courses': total_courses,
         'reports_70_30': reports_70_30,
         'reports_60_40': reports_60_40,
         'reports_50_50': reports_50_50,
         'reports_lab': reports_lab,
         'mode_info': MODE_INFO,
+        'user_profile': _get_user_profile(request.user),
     }
     return render(request, 'dashboard.html', context)
 
@@ -423,6 +483,7 @@ def workflow_upload(request, attainment_type):
         return redirect('workflow_upload', attainment_type='70_30')
 
     mode = MODE_INFO[attainment_type]
+    profile = _get_user_profile(request.user)
 
     if request.method == 'POST':
         form = UploadWorkflowForm(request.POST, request.FILES)
@@ -430,6 +491,7 @@ def workflow_upload(request, attainment_type):
             uploaded_excel = form.cleaned_data['file']
 
             config = form.save(commit=False)
+            config.created_by = request.user
             config.attainment_type = attainment_type
 
             # Use submitted custom metadata or fall back gracefully if left blank
@@ -438,13 +500,26 @@ def workflow_upload(request, attainment_type):
             config.academic_year = form.cleaned_data.get('academic_year') or mode.get('default_ay', '2025-2026')
             config.regulation = form.cleaned_data.get('regulation') or mode.get('default_reg', 'Regulations')
             config.year_semester = form.cleaned_data.get('year_semester') or mode.get('default_sem', '')
-            config.department = form.cleaned_data.get('department') or mode.get('default_dept', '')
-            config.college_name = form.cleaned_data.get('college_name') or (
-                'MALLA REDDY (MR) DEEMED TO BE UNIVERSITY' if attainment_type == '50_50' else 'MALLA REDDY ENGINEERING COLLEGE (AUTONOMOUS)'
+            config.department = form.cleaned_data.get('department') or (profile.department if profile and profile.department else mode.get('default_dept', ''))
+            default_college_name = (
+                'MALLA REDDY (MR) DEEMED TO BE UNIVERSITY'
+                if attainment_type == '50_50'
+                else (profile.default_college if profile and profile.default_college else 'MALLA REDDY ENGINEERING COLLEGE (AUTONOMOUS)')
             )
+            config.college_name = form.cleaned_data.get('college_name') or default_college_name
             if not config.college_address:
                 config.college_address = 'Maisammaguda, Dhulappally (via), Kompally (PO), Secunderabad -500100'
             config.faculty_name = form.cleaned_data.get('faculty_name') or (request.user.get_full_name() or 'Faculty In-Charge')
+
+            # Parse interactive 5x15 CO-PO/PSO mapping matrix if customized in UI
+            raw_mapping = (form.cleaned_data.get('co_po_mapping_json') or '').strip()
+            if raw_mapping:
+                try:
+                    parsed_map = json.loads(raw_mapping)
+                    if isinstance(parsed_map, dict) and any(k in parsed_map for k in ('CO1', 'CO2', 'CO3', 'CO4', 'CO5')):
+                        config.co_po_mapping = parsed_map
+                except Exception:
+                    pass
 
             # Save survey formulas across all modes
             config.survey_co1 = form.cleaned_data.get('survey_co1') or (
@@ -476,6 +551,7 @@ def workflow_upload(request, attainment_type):
             config.save()
 
             up_file = UploadedFile.objects.create(
+                created_by=request.user,
                 attainment_type=attainment_type,
                 file=uploaded_excel,
                 original_filename=uploaded_excel.name,
@@ -485,7 +561,11 @@ def workflow_upload(request, attainment_type):
 
             return redirect('workflow_process', upload_id=up_file.id)
         else:
-            messages.error(request, "Please correct the errors in the form before submitting.")
+            for field_errs in form.errors.values():
+                for err in field_errs:
+                    messages.error(request, err)
+            if not form.errors:
+                messages.error(request, "Please correct the errors in the form before submitting.")
     else:
         # Pre-populate attainment-specific Course End Survey formulas across all modes while keeping course header details blank
         initial_data = {'attainment_type': attainment_type}
@@ -511,6 +591,9 @@ def workflow_upload(request, attainment_type):
         'mode': mode,
         'form': form,
         'all_modes': MODE_INFO,
+        'default_po_mapping_json': json.dumps(_default_po_mapping_for_mode(attainment_type)),
+        'po_labels': ['PO-1', 'PO-2', 'PO-3', 'PO-4', 'PO-5', 'PO-6', 'PO-7', 'PO-8', 'PO-9', 'PO-10', 'PO-11', 'PO-12', 'PSO-1', 'PSO-2', 'PSO-3'],
+        'user_profile': profile,
     }
     return render(request, 'workflow_upload.html', context)
 
@@ -519,6 +602,8 @@ def workflow_upload(request, attainment_type):
 def workflow_process(request, upload_id):
     """Processing stage view running calculation engine (protected)."""
     up_file = get_object_or_404(UploadedFile, id=upload_id)
+    if up_file.created_by and up_file.created_by != request.user and not _can_view_all_reports(request.user):
+        raise Http404("Upload not found.")
     mode = MODE_INFO.get(up_file.attainment_type, MODE_INFO['70_30'])
 
     if up_file.status == 'completed' and hasattr(up_file, 'report'):
@@ -557,9 +642,11 @@ def workflow_process(request, upload_id):
 @login_required(login_url='login')
 def workflow_results(request, report_id):
     """Results screen showing calculation outcomes, charts, ML insights, and AI CQI (protected)."""
-    report = get_object_or_404(GeneratedReport, id=report_id)
+    report = _get_authorized_report(request.user, report_id)
     config = report.course_config
     mode = MODE_INFO.get(report.attainment_type, MODE_INFO['70_30'])
+    profile = _get_user_profile(request.user)
+    default_target = float(profile.target_threshold if profile else 2.0)
 
     co_data = report.co_attainments or {}
     co_labels = ['CO1', 'CO2', 'CO3', 'CO4', 'CO5']
@@ -614,7 +701,8 @@ def workflow_results(request, report_id):
                     course_name=config.course_name,
                     course_code=config.course_code,
                     co_attainments=co_data,
-                    po_attainments=po_data
+                    po_attainments=po_data,
+                    target_threshold=default_target,
                 )
             report.save(update_fields=['ml_insights', 'ai_insights'])
         except Exception as e:
@@ -622,6 +710,17 @@ def workflow_results(request, report_id):
 
     ml_insights = report.ml_insights or {}
     ai_insights = report.ai_insights or {}
+    active_target = float(ai_insights.get('target_threshold') or default_target or 2.0)
+
+    co_rows = [
+        {
+            'label': lbl,
+            'score': val,
+            'target': active_target,
+            'attained': val >= active_target,
+        }
+        for lbl, val in zip(co_labels, co_values)
+    ]
 
     context = {
         'report': report,
@@ -629,12 +728,15 @@ def workflow_results(request, report_id):
         'mode': mode,
         'co_labels_json': json.dumps(co_labels),
         'co_values_json': json.dumps(co_values),
+        'co_rows': co_rows,
+        'active_target': active_target,
         'po_data': po_data,
         'co_data': co_data,
         'ml_insights': ml_insights,
         'ai_insights': ai_insights,
         'clustering_json': json.dumps(ml_insights.get('clustering', {})),
         'risk_json': json.dumps(ml_insights.get('risk_analysis', {})),
+        'user_profile': profile,
     }
     return render(request, 'workflow_results.html', context)
 
@@ -642,7 +744,7 @@ def workflow_results(request, report_id):
 @login_required(login_url='login')
 def download_report(request, report_id, filename=None):
     """Download the generated Excel report (protected), with DB blob fallback."""
-    report = get_object_or_404(GeneratedReport, id=report_id)
+    report = _get_authorized_report(request.user, report_id)
     download_name = report.clean_download_name
     if not download_name.lower().endswith('.xlsx'):
         download_name += '.xlsx'
@@ -673,6 +775,20 @@ def download_report(request, report_id, filename=None):
     return response
 
 
+@login_required(login_url='login')
+def download_report_pdf(request, report_id):
+    """Export an NBA/NAAC CO-PO & CQI executive summary PDF for a generated report."""
+    report = _get_authorized_report(request.user, report_id)
+    profile = _get_user_profile(request.user)
+    target = float((report.ai_insights or {}).get('target_threshold') or (profile.target_threshold if profile else 2.0) or 2.0)
+    pdf_bytes = build_report_summary_pdf(report, target_threshold=target)
+    base_name = sanitize_filename(report.course_config.course_name) or sanitize_filename(report.course_config.course_code) or "CO_PO_Summary"
+    pdf_filename = f"{base_name}_OBE_Summary.pdf"
+    response = HttpResponse(pdf_bytes, content_type='application/pdf')
+    response['Content-Disposition'] = f'attachment; filename="{pdf_filename}"'
+    return response
+
+
 def health_check(request):
     """Lightweight unauthenticated readiness probe for Render health checks."""
     return JsonResponse({'status': 'ok', 'service': 'attainmentpro'})
@@ -682,7 +798,7 @@ def health_check(request):
 def reports_list(request):
     """List of all generated reports with filtering (protected)."""
     filter_mode = request.GET.get('mode', '')
-    all_reports = GeneratedReport.objects.select_related('course_config', 'uploaded_file').order_by('-created_at')
+    all_reports = _accessible_reports_qs(request.user).order_by('-created_at')
     total_reports_count = all_reports.count()
     reports = all_reports
 
@@ -694,8 +810,52 @@ def reports_list(request):
         'total_reports_count': total_reports_count,
         'filter_mode': filter_mode,
         'modes': MODE_INFO,
+        'user_profile': _get_user_profile(request.user),
     }
     return render(request, 'reports_list.html', context)
+
+
+@login_required(login_url='login')
+@require_POST
+def delete_report(request, report_id):
+    """Delete an owned report and clean up its uploaded file & disk workbooks."""
+    report = _get_authorized_report(request.user, report_id)
+    title = report.course_config.course_name or report.filename
+    up_file = report.uploaded_file
+    cfg = report.course_config
+    report.delete()
+    if up_file:
+        up_file.delete()
+    if cfg and not cfg.reports.exists():
+        cfg.delete()
+    messages.success(request, f"Deleted report '{title}' and cleaned up associated files.")
+    return redirect('reports_list')
+
+
+@login_required(login_url='login')
+@require_POST
+def update_settings(request):
+    """Persist faculty target threshold & institutional banner preferences."""
+    profile = _get_user_profile(request.user)
+    try:
+        target = float(request.POST.get('target_threshold', profile.target_threshold))
+        target = max(1.0, min(3.0, round(target, 2)))
+    except (ValueError, TypeError):
+        target = profile.target_threshold
+
+    default_college = (request.POST.get('default_college') or '').strip()
+    department = (request.POST.get('department') or '').strip()
+    profile.target_threshold = target
+    if default_college:
+        profile.default_college = default_college
+    if department:
+        profile.department = department
+    profile.save()
+    messages.success(request, f"Saved institutional settings (Target Threshold: {target:.2f} / 3.00).")
+    next_url = request.POST.get('next') or request.META.get('HTTP_REFERER') or ''
+    if next_url and url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}):
+        return redirect(next_url)
+    return redirect('dashboard')
 
 
 @login_required(login_url='login')
@@ -712,7 +872,7 @@ def report_detail(request, report_id):
 @require_POST
 def api_ai_chat(request, report_id):
     """RAG-powered interactive conversational assistant for a course report."""
-    report = get_object_or_404(GeneratedReport, id=report_id)
+    report = _get_authorized_report(request.user, report_id)
     try:
         data = json.loads(request.body.decode('utf-8'))
         query = str(data.get('query') or data.get('message') or '').strip()
@@ -747,7 +907,7 @@ def api_ai_chat(request, report_id):
 @require_POST
 def api_ai_cqi(request, report_id):
     """Regenerates or tunes the Continuous Quality Improvement (CQI) Action Plan."""
-    report = get_object_or_404(GeneratedReport, id=report_id)
+    report = _get_authorized_report(request.user, report_id)
     try:
         data = json.loads(request.body.decode('utf-8'))
         target = float(data.get('target', 2.0))
@@ -789,6 +949,6 @@ def api_ai_classify_question(request):
 @login_required(login_url='login')
 def api_ml_insights(request, report_id):
     """Returns the ML analytics snapshot (cohort clustering, at-risk students, anomalies)."""
-    report = get_object_or_404(GeneratedReport, id=report_id)
+    report = _get_authorized_report(request.user, report_id)
     return JsonResponse({'status': 'success', 'ml_insights': report.ml_insights or {}})
 

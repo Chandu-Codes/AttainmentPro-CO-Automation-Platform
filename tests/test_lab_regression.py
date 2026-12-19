@@ -1,12 +1,18 @@
 import os
 import shutil
+import tempfile
 import openpyxl
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from apps.core.models import CourseConfig, UploadedFile, GeneratedReport
 from apps.mode_lab.report_generator import generate_lab_report
 
+
 class ModeLabRegressionTests(TestCase):
     def setUp(self):
+        self.temp_media = tempfile.mkdtemp()
+        self._media_override = override_settings(MEDIA_ROOT=self.temp_media)
+        self._media_override.enable()
+
         self.config = CourseConfig.objects.create(
             attainment_type='LAB',
             course_name="AC Machines Lab",
@@ -19,23 +25,27 @@ class ModeLabRegressionTests(TestCase):
             faculty_name="Dr. P. Marimuthu",
             total_students=66
         )
-        
+
         sample_src = os.path.abspath(os.path.join(
-            os.path.dirname(__file__), '..', '..', 'CO Attainment LAB Automation', 'Input-Book LAB.xlsx'
+            os.path.dirname(__file__), 'fixtures', 'Input-Book_LAB.xlsx'
         ))
         self.assertTrue(os.path.exists(sample_src), f"Sample source {sample_src} does not exist")
-        
-        media_uploads = os.path.join('media', 'uploads')
+
+        media_uploads = os.path.join(self.temp_media, 'uploads')
         os.makedirs(media_uploads, exist_ok=True)
         dest = os.path.join(media_uploads, 'test_input_lab.xlsx')
         shutil.copy(sample_src, dest)
-        
+
         self.up_file = UploadedFile.objects.create(
             attainment_type='LAB',
             file='uploads/test_input_lab.xlsx',
             original_filename='Input-Book LAB.xlsx',
             course_config=self.config
         )
+
+    def tearDown(self):
+        self._media_override.disable()
+        shutil.rmtree(self.temp_media, ignore_errors=True)
 
     def test_pipeline_output_structure_and_formulas(self):
         report = generate_lab_report(self.config.id, self.up_file.id)

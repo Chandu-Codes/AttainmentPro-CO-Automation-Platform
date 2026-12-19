@@ -62,9 +62,10 @@ def perform_cohort_clustering(students_co_features, student_identifiers, n_clust
         }
 
     X = np.array(students_co_features, dtype=float)
-    
-    # Handle edge case where N is smaller than n_clusters
-    actual_clusters = min(n_clusters, max(1, N))
+    distinct_points = len(np.unique(X, axis=0))
+
+    # Handle edge case where distinct points or N are smaller than n_clusters
+    actual_clusters = min(n_clusters, max(1, distinct_points))
     
     # Fit K-Means
     kmeans = KMeans(n_clusters=actual_clusters, random_state=42, n_init='auto')

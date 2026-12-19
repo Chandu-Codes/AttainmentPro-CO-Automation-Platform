@@ -1325,3 +1325,49 @@ input::-ms-clear {
   outline: none;
   box-shadow: none;
 }
+
+/* ==========================================================================
+   Optional Dark Mode Support (Activated via .theme-toggle-btn)
+   ========================================================================== */
+[data-theme="dark"] {
+  --bg-body: #0f172a;
+  --bg-surface: #1e293b;
+  --bg-surface-subtle: #334155;
+  --bg-sidebar: #111827;
+  --bg-header: rgba(17, 24, 39, 0.94);
+  --text-heading: #f8fafc;
+  --text-body: #cbd5e1;
+  --text-muted: #94a3b8;
+  --border-light: #334155;
+  --border-subtle: #334155;
+}
+
+[data-theme="dark"] body,
+[data-theme="dark"] .page-container {
+  background-color: var(--bg-body);
+  color: var(--text-body);
+}
+
+[data-theme="dark"] .card-clean,
+[data-theme="dark"] .attainment-type-card,
+[data-theme="dark"] .quick-action-card,
+[data-theme="dark"] .journey-stat-card,
+[data-theme="dark"] .modal-content {
+  background-color: var(--bg-surface);
+  border-color: var(--border-subtle);
+  color: var(--text-body);
+}
+
+[data-theme="dark"] .text-dark,
+[data-theme="dark"] h1, [data-theme="dark"] h2, [data-theme="dark"] h3, [data-theme="dark"] h4, [data-theme="dark"] h5,
+[data-theme="dark"] .table-google td {
+  color: #f1f5f9 !important;
+}
+
+[data-theme="dark"] .form-control,
+[data-theme="dark"] .form-select,
+[data-theme="dark"] .header-search-input {
+  background-color: #0f172a;
+  border-color: #334155;
+  color: #f1f5f9;
+}

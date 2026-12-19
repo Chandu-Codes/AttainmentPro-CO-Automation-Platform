@@ -97,13 +97,21 @@
                         </td>
                         <td><span class="text-muted small">{{ r.created_at|date:"d M Y, H:i" }}</span></td>
                         <td class="text-end">
-                            <a href="{% url 'workflow_results' r.id %}" class="btn-icon-table me-1" title="View Results & Visualizations">
+                            <a href="{% url 'workflow_results' r.id %}" class="btn-icon-table me-1" title="View Results &amp; Visualizations">
                                 <i class="fa-solid fa-chart-column"></i>
                             </a>
-                            <a href="{% if r.clean_download_name %}{% url 'download_report_named' r.id r.clean_download_name %}{% else %}{% url 'download_report' r.id %}{% endif %}" download="{{ r.clean_download_name|default:'report.xlsx' }}" class="btn-icon-table" title="Download Excel (.xlsx)">
+                            <a href="{% if r.clean_download_name %}{% url 'download_report_named' r.id r.clean_download_name %}{% else %}{% url 'download_report' r.id %}{% endif %}" download="{{ r.clean_download_name|default:'report.xlsx' }}" class="btn-icon-table me-1" title="Download Excel (.xlsx)">
                                 <i class="fa-solid fa-download"></i>
                             </a>
-
+                            <a href="{% url 'download_report_pdf' r.id %}" class="btn-icon-table me-1" title="Download PDF Summary">
+                                <i class="fa-regular fa-file-pdf text-danger"></i>
+                            </a>
+                            <form method="POST" action="{% url 'delete_report' r.id %}" class="d-inline" onsubmit="return confirm('Delete report for {{ r.course_config.course_name|escapejs }}?');">
+                                {% csrf_token %}
+                                <button type="submit" class="btn-icon-table border-0 bg-transparent text-danger" title="Delete Report">
+                                    <i class="fa-regular fa-trash-can"></i>
+                                </button>
+                            </form>
                         </td>
                     </tr>
                     {% endfor %}

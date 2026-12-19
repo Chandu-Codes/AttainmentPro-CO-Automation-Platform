@@ -1,5 +1,5 @@
 import math
-import re
+from apps.core.excel_utils import safe_eval_math
 
 
 def excel_round(val):
@@ -12,27 +12,8 @@ def excel_round(val):
 
 
 def safe_eval_survey(formula_str):
-    """
-    Safely evaluates basic algebraic mathematical expressions representing 
-    indirect attainment survey inputs (e.g. '((46/50)*3+(4/50)*2)').
-    Only permits mathematical operators, parentheses, decimal numbers, and whitespaces.
-    """
-    if not formula_str:
-        return 0.0
-        
-    formula_str = str(formula_str).replace('=', '').strip()
-    
-    # Safe validation using whitelist characters
-    allowed_chars = set("0123456789.+-*/() ")
-    if not all(c in allowed_chars for c in formula_str):
-        return 0.0
-        
-    try:
-        # Evaluate in an isolated context with absolutely no builtins
-        val = eval(formula_str, {"__builtins__": None}, {})
-        return float(val)
-    except Exception:
-        return 0.0
+    """Safely evaluate survey arithmetic via shared AST-based evaluator."""
+    return safe_eval_math(formula_str)
 
 def calculate_co_attainment(students, survey_inputs):
     """
@@ -56,6 +37,7 @@ def calculate_co_attainment(students, survey_inputs):
         i10 = s.get('int_10', div4)
         p10 = s.get('lab_project_10', div4)
         tot_mark = excel_round(v10 + d10 + i10 + p10 + s['end_sem_60'])
+        s['ts_list'] = [min(100.0, max(0.0, float(tot_mark)))] * 5
         
         # Threshold logic: >=80 is Level 3, >=60 is Level 2, <60 is Level 1
         if tot_mark >= 80:

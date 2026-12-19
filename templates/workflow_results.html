@@ -44,6 +44,11 @@
                     <span>Download Excel Workbook</span>
                 </a>
 
+                <a href="{% url 'download_report_pdf' report.id %}" class="btn-secondary-google" id="download-pdf-btn">
+                    <i class="fa-regular fa-file-pdf text-danger"></i>
+                    <span>Export PDF Summary</span>
+                </a>
+
                 <a href="{% url 'select_mode' %}" class="btn-secondary-google">
                     <i class="fa-solid fa-plus"></i>
                     <span>New Analysis</span>
@@ -145,71 +150,25 @@
                     </tr>
                 </thead>
                 <tbody>
+                    {% for row in co_rows %}
                     <tr>
-                        <td class="fw-bold text-dark">CO1</td>
+                        <td class="fw-bold text-dark">{{ row.label }}</td>
                         <td>{{ mode.title }}</td>
-                        <td class="fw-bold text-primary fs-6">
-                            {% if co_data.CO1.final %}{{ co_data.CO1.final }}{% elif co_data.CO1.avg_attainment %}{{ co_data.CO1.avg_attainment|floatformat:2 }}{% else %}{{ co_data.CO1|default:"--" }}{% endif %}
-                        </td>
-                        <td>3.00</td>
+                        <td class="fw-bold text-primary fs-6">{{ row.score|floatformat:2 }}</td>
+                        <td>{{ row.target|floatformat:2 }} / 3.00</td>
                         <td>
+                            {% if row.attained %}
                             <span class="badge-status-attained">
                                 <i class="fa-solid fa-check me-1"></i> Attained
                             </span>
-                        </td>
-                    </tr>
-                    <tr>
-                        <td class="fw-bold text-dark">CO2</td>
-                        <td>{{ mode.title }}</td>
-                        <td class="fw-bold text-primary fs-6">
-                            {% if co_data.CO2.final %}{{ co_data.CO2.final }}{% elif co_data.CO2.avg_attainment %}{{ co_data.CO2.avg_attainment|floatformat:2 }}{% else %}{{ co_data.CO2|default:"--" }}{% endif %}
-                        </td>
-                        <td>3.00</td>
-                        <td>
-                            <span class="badge-status-attained">
-                                <i class="fa-solid fa-check me-1"></i> Attained
+                            {% else %}
+                            <span class="badge bg-danger-subtle text-danger px-2 py-1" style="border-radius: 6px; font-weight: 600;">
+                                <i class="fa-solid fa-triangle-exclamation me-1"></i> Target Not Met
                             </span>
+                            {% endif %}
                         </td>
                     </tr>
-                    <tr>
-                        <td class="fw-bold text-dark">CO3</td>
-                        <td>{{ mode.title }}</td>
-                        <td class="fw-bold text-primary fs-6">
-                            {% if co_data.CO3.final %}{{ co_data.CO3.final }}{% elif co_data.CO3.avg_attainment %}{{ co_data.CO3.avg_attainment|floatformat:2 }}{% else %}{{ co_data.CO3|default:"--" }}{% endif %}
-                        </td>
-                        <td>3.00</td>
-                        <td>
-                            <span class="badge-status-attained">
-                                <i class="fa-solid fa-check me-1"></i> Attained
-                            </span>
-                        </td>
-                    </tr>
-                    <tr>
-                        <td class="fw-bold text-dark">CO4</td>
-                        <td>{{ mode.title }}</td>
-                        <td class="fw-bold text-primary fs-6">
-                            {% if co_data.CO4.final %}{{ co_data.CO4.final }}{% elif co_data.CO4.avg_attainment %}{{ co_data.CO4.avg_attainment|floatformat:2 }}{% else %}{{ co_data.CO4|default:"--" }}{% endif %}
-                        </td>
-                        <td>3.00</td>
-                        <td>
-                            <span class="badge-status-attained">
-                                <i class="fa-solid fa-check me-1"></i> Attained
-                            </span>
-                        </td>
-                    </tr>
-                    <tr>
-                        <td class="fw-bold text-dark">CO5</td>
-                        <td>{{ mode.title }}</td>
-                        <td class="fw-bold text-primary fs-6">
-                            {% if co_data.CO5.final %}{{ co_data.CO5.final }}{% elif co_data.CO5.avg_attainment %}{{ co_data.CO5.avg_attainment|floatformat:2 }}{% else %}{{ co_data.CO5|default:"--" }}{% endif %}
-                        </td>
-                        <td>3.00</td>
-                        <td>
-                            <span class="badge-status-attained">
-                                <i class="fa-solid fa-check me-1"></i> Attained
-                            </span>
-                        </td>
-                    </tr>
+                    {% endfor %}
                 </tbody>
             </table>
         </div>

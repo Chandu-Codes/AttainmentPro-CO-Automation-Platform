@@ -133,8 +133,12 @@ class UploadWorkflowForm(forms.ModelForm):
         widget=forms.FileInput(attrs={
             'class': 'form-control-file d-none',
             'id': 'excelFileInput',
-            'accept': '.xlsx,.xls'
+            'accept': '.xlsx'
         })
+    )
+    co_po_mapping_json = forms.CharField(
+        required=False,
+        widget=forms.HiddenInput(attrs={'id': 'coPoMappingJsonInput'})
     )
 
     class Meta:
@@ -198,6 +202,8 @@ class UploadWorkflowForm(forms.ModelForm):
         if not uploaded_file:
             raise forms.ValidationError("Please select an Excel file to upload.")
         name = uploaded_file.name.lower()
-        if not (name.endswith('.xlsx') or name.endswith('.xls')):
-            raise forms.ValidationError("Only Microsoft Excel files (.xlsx, .xls) are supported.")
+        if name.endswith('.xls'):
+            raise forms.ValidationError("Legacy binary '.xls' format is not supported directly. Please Save As '.xlsx' in Excel and upload again.")
+        if not name.endswith('.xlsx'):
+            raise forms.ValidationError("Only Microsoft Excel (.xlsx) files are supported.")
         return uploaded_file

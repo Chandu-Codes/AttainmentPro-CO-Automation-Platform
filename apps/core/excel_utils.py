@@ -1,5 +1,8 @@
-"""Common Excel utilities, cell caching patch, and formatting helpers."""
+"""Common Excel utilities, cell caching patch, AST math evaluator, and formatting helpers."""
+import ast
+import operator
 from xml.etree.ElementTree import Element, SubElement
+import openpyxl
 import openpyxl.worksheet._writer as _openpyxl_writer
 from openpyxl.styles import Font, Alignment, Border, Side, PatternFill
 from openpyxl.compat import safe_string
@@ -93,16 +96,62 @@ def apply_border_range(ws, min_row, max_row, min_col, max_col, border=BORDER_THI
         for c in range(min_col, max_col + 1):
             ws.cell(row=r, column=c).border = border
 
+_SAFE_BINOPS = {
+    ast.Add: operator.add,
+    ast.Sub: operator.sub,
+    ast.Mult: operator.mul,
+    ast.Div: operator.truediv,
+}
+
+_SAFE_UNARYOPS = {
+    ast.UAdd: operator.pos,
+    ast.USub: operator.neg,
+}
+
+
+def _eval_ast_node(node):
+    if isinstance(node, ast.Expression):
+        return _eval_ast_node(node.body)
+    if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
+        return float(node.value)
+    if isinstance(node, ast.BinOp) and type(node.op) in _SAFE_BINOPS:
+        left = _eval_ast_node(node.left)
+        right = _eval_ast_node(node.right)
+        if type(node.op) is ast.Div and right == 0:
+            raise ZeroDivisionError("Division by zero in survey formula")
+        return _SAFE_BINOPS[type(node.op)](left, right)
+    if isinstance(node, ast.UnaryOp) and type(node.op) in _SAFE_UNARYOPS:
+        return _SAFE_UNARYOPS[type(node.op)](_eval_ast_node(node.operand))
+    raise ValueError("Unsupported operation in math expression")
+
+
 def safe_eval_math(formula_str):
-    """Safely evaluate basic algebraic mathematical string (survey inputs)."""
+    """Safely evaluate basic algebraic mathematical strings via AST (blocks pow/code execution)."""
     if not formula_str:
         return 0.0
     s = str(formula_str).replace('=', '').strip()
-    allowed_chars = set("0123456789.+-*/() ")
-    if not all(c in allowed_chars for c in s):
+    if not s or len(s) > 300:
         return 0.0
     try:
-        val = eval(s, {"__builtins__": None}, {})
-        return float(val)
+        tree = ast.parse(s, mode='eval')
+        return float(_eval_ast_node(tree))
     except Exception:
         return 0.0
+
+
+def load_workbook_safe(filepath_or_file, data_only=True):
+    """Load an .xlsx workbook via OpenPyXL with explicit error guidance for legacy .xls binaries."""
+    is_xls_name = isinstance(filepath_or_file, str) and filepath_or_file.lower().endswith('.xls')
+    if is_xls_name:
+        raise ValueError(
+            "Legacy binary '.xls' format is not supported directly. "
+            "Please open the workbook in Microsoft Excel and 'Save As' '.xlsx' before uploading."
+        )
+    if isinstance(filepath_or_file, str):
+        with open(filepath_or_file, 'rb') as fh:
+            magic = fh.read(4)
+        if magic == b'\xd0\xcf\x11\xe0':
+            raise ValueError(
+                "Legacy binary '.xls' format detected. Please convert and save the file as '.xlsx' before uploading."
+            )
+    return openpyxl.load_workbook(filepath_or_file, data_only=data_only)

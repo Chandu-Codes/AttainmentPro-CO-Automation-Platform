@@ -86,12 +86,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function updateFilePreview(file) {
         if (!file) return;
-        const validExtensions = ['.xlsx', '.xls'];
         const fileName = file.name.toLowerCase();
-        const isValid = validExtensions.some(ext => fileName.endsWith(ext));
-
-        if (!isValid) {
-            alert('Please select a valid Excel workbook (.xlsx or .xls)');
+        if (fileName.endsWith('.xls')) {
+            alert("Legacy binary '.xls' format is not supported directly. Please Save As '.xlsx' in Excel and upload again.");
+            if (fileInput) fileInput.value = '';
+            return;
+        }
+        if (!fileName.endsWith('.xlsx')) {
+            alert('Please select a valid Microsoft Excel (.xlsx) workbook.');
             if (fileInput) fileInput.value = '';
             return;
         }
@@ -349,4 +351,32 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         });
     });
+
+    // ---------------------------------------------------------------
+    // 8. Theme Toggle (Light / Dark Mode)
+    // ---------------------------------------------------------------
+    const themeBtn = document.querySelector('.theme-toggle-btn');
+    const savedTheme = localStorage.getItem('attainmentpro_theme') || 'light';
+    if (savedTheme === 'dark') {
+        document.documentElement.setAttribute('data-theme', 'dark');
+    }
+    function syncThemeIcon() {
+        if (!themeBtn) return;
+        const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+        const icon = themeBtn.querySelector('i');
+        if (icon) {
+            icon.className = isDark ? 'fa-solid fa-moon' : 'fa-regular fa-sun';
+        }
+        themeBtn.setAttribute('title', isDark ? 'Dark Mode Active (Click for Light)' : 'Light Mode Active (Click for Dark)');
+    }
+    syncThemeIcon();
+    if (themeBtn) {
+        themeBtn.addEventListener('click', () => {
+            const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+            const nextTheme = isDark ? 'light' : 'dark';
+            document.documentElement.setAttribute('data-theme', nextTheme);
+            localStorage.setItem('attainmentpro_theme', nextTheme);
+            syncThemeIcon();
+        });
+    }
 });

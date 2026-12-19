@@ -91,7 +91,7 @@ def generate_comprehensive_ml_insights(students, mode='70_30', co_stats=None):
     clustering_results = perform_cohort_clustering(feature_vectors, identifiers, n_clusters=4)
 
     # 3. Run Risk Prediction Engine
-    risk_results = predict_student_risk(students)
+    risk_results = predict_student_risk(students, mode=mode)
 
     # 4. Run Grading Anomaly Detection
     anomaly_results = detect_grading_anomalies(students)

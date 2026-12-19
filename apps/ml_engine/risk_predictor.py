@@ -7,7 +7,7 @@ vulnerable students requiring targeted academic intervention before semester com
 import numpy as np
 
 
-def predict_student_risk(students_data):
+def predict_student_risk(students_data, mode='70_30'):
     """
     Evaluates students and identifies early at-risk indicators.
     
@@ -46,14 +46,26 @@ def predict_student_risk(students_data):
                 elif f'CO{i}' in s and isinstance(s[f'CO{i}'], (int, float)):
                     co_scores.append(float(s[f'CO{i}']))
 
-        # If individual CO scores not present, approximate from available marks
+        # If individual CO scores not present, approximate normalized 0-100 score from available marks
         if len(co_scores) < 5:
             m1 = float(s.get('mid1') or s.get('int_40') or 0)
             m2 = float(s.get('mid2') or m1)
+            ppt = float(s.get('ppt') or 10.0)
             see = float(s.get('see') or s.get('end_sem_60') or 0)
-            # Proxy percentage score
-            avg_mid = (m1 + m2) / 2.0
-            proxy_score = (avg_mid * 0.4) + (see * 0.6)
+            if mode == '70_30':
+                avg_mid = (m1 + m2) / 2.0
+                mid_scaled = (avg_mid / 50.0) * 30.0
+                see_scaled = (see / 70.0) * 70.0
+                proxy_score = mid_scaled + see_scaled
+            elif mode == '60_40':
+                avg_mid = (m1 + m2) / 2.0
+                proxy_score = (avg_mid / 35.0) * 40.0 + (see / 60.0) * 60.0
+            elif mode == '50_50':
+                avg_mid = (m1 + m2) / 2.0
+                proxy_score = (avg_mid / 40.0) * 40.0 + (ppt / 10.0) * 10.0 + (see / 50.0) * 50.0
+            else:  # LAB
+                proxy_score = m1 + see
+            proxy_score = min(100.0, max(0.0, proxy_score))
             co_scores = [proxy_score] * 5
 
         mean_score = float(np.mean(co_scores))

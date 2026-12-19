@@ -1,6 +1,7 @@
 """Reads the input Excel file and extracts student marks data."""
 import re
 import openpyxl
+from apps.core.excel_utils import load_workbook_safe
 
 
 def _normalize_header(header_val):
@@ -97,12 +98,18 @@ def validate_and_read_input_file(file_path_or_file):
             pass
 
     try:
-        wb = openpyxl.load_workbook(file_path_or_file, data_only=True)
-    except (OSError, ValueError, KeyError, Exception) as e:
+        wb = load_workbook_safe(file_path_or_file, data_only=True)
+    except ValueError as e:
+        raise InvalidInputFileFormatError(
+            message=str(e),
+            reason="Unsupported Excel format.",
+            missing_requirements=["A valid Microsoft Excel (.xlsx) workbook."]
+        ) from e
+    except (OSError, KeyError, Exception) as e:
         raise InvalidInputFileFormatError(
             message="The uploaded file is not a valid Excel spreadsheet or is damaged.",
             reason=f"Excel file parsing error: {e!s}",
-            missing_requirements=["A valid Microsoft Excel (.xlsx or .xls) file."]
+            missing_requirements=["A valid Microsoft Excel (.xlsx) file."]
         ) from e
 
     target_ws = None

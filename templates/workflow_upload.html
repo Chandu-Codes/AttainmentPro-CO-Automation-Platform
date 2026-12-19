@@ -52,6 +52,7 @@
     <form method="POST" enctype="multipart/form-data" id="workflowUploadForm">
         {% csrf_token %}
         {{ form.attainment_type }}
+        {{ form.co_po_mapping_json }}
 
         <div class="row g-4">
             <!-- Left Column: File Upload Area -->
@@ -62,7 +63,7 @@
                         <h3 class="h5 fw-bold mb-0">Upload Student Marks Excel</h3>
                     </div>
                     <p class="text-muted small mb-3">
-                        Upload the course student marks spreadsheet (.xlsx, .xls). Student roll numbers, absent flags (AB), and marks will be parsed automatically.
+                        Upload the course student marks spreadsheet (.xlsx). Student roll numbers, absent flags (AB), and marks will be parsed automatically.
                     </p>
 
                     <!-- Hidden Real File Input -->
@@ -73,12 +74,17 @@
                         <div class="upload-dropzone-icon">
                             <i class="fa-solid fa-cloud-arrow-up"></i>
                         </div>
-                        <h4 class="fw-bold text-dark fs-6 mb-1">Drag & drop your Excel file here</h4>
+                        <h4 class="fw-bold text-dark fs-6 mb-1">Drag &amp; drop your Excel file here</h4>
                         <p class="text-muted small mb-3">or browse from your local computer</p>
                         <span class="badge bg-light text-secondary border px-3 py-1" style="font-size: 0.75rem;">
-                            Supported Formats: .xlsx, .xls
+                            Supported Format: .xlsx
                         </span>
                     </div>
+                    {% if form.file.errors %}
+                    <div class="alert alert-danger py-2 px-3 small mt-3 mb-0">
+                        <i class="fa-solid fa-circle-exclamation me-1"></i>{{ form.file.errors.0 }}
+                    </div>
+                    {% endif %}
 
                     <!-- Selected File Preview Card -->
                     <div class="file-preview-card" id="filePreviewCard">
@@ -211,12 +217,34 @@
                                 </div>
                             </div>
                         </div>
+
+                        <!-- Interactive 5x15 CO-PO/PSO Correlation Matrix Editor -->
+                        <div class="col-12 mt-3 pt-3 border-top">
+                            <button class="btn btn-sm btn-outline-secondary w-100 d-flex align-items-center justify-content-between" type="button" data-bs-toggle="collapse" data-bs-target="#coPoMatrixCollapse" aria-expanded="false">
+                                <span><i class="fa-solid fa-table-cells me-2 text-primary"></i><strong>Customize 5&times;15 CO–PO / PSO Mapping Matrix</strong> <small class="text-muted">(Optional)</small></span>
+                                <i class="fa-solid fa-chevron-down small"></i>
+                            </button>
+                            <div class="collapse mt-2" id="coPoMatrixCollapse">
+                                <div class="p-2 rounded border bg-light table-responsive">
+                                    <table class="table table-sm table-bordered mb-1 text-center align-middle" id="coPoEditorTable" style="font-size: 0.72rem;">
+                                        <thead class="table-light">
+                                            <tr>
+                                                <th>CO</th>
+                                                {% for p in po_labels %}<th>{{ p }}</th>{% endfor %}
+                                            </tr>
+                                        </thead>
+                                        <tbody id="coPoEditorBody"></tbody>
+                                    </table>
+                                    <div class="text-muted" style="font-size: 0.7rem;">Weights: 1 = Slight, 2 = Moderate, 3 = Substantial, blank = Unmapped.</div>
+                                </div>
+                            </div>
+                        </div>
                     </div>
 
                     <div class="mt-4 pt-3 text-end border-top">
                         <button type="submit" class="btn-primary-google px-4 py-2" id="btnSubmitWorkflow" disabled>
                             <i class="fa-solid fa-play"></i>
-                            <span>Validate & Calculate Attainment</span>
+                            <span>Validate &amp; Calculate Attainment</span>
                         </button>
                     </div>
                 </div>
@@ -224,4 +252,77 @@
         </div>
     </form>
 </div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    const tbody = document.getElementById('coPoEditorBody');
+    const hiddenInput = document.getElementById('coPoMappingJsonInput');
+    if (!tbody || !hiddenInput) return;
+
+    const defaultMapping = {{ default_po_mapping_json|default:'{}'|safe }};
+    const poLabels = ['PO-1','PO-2','PO-3','PO-4','PO-5','PO-6','PO-7','PO-8','PO-9','PO-10','PO-11','PO-12','PSO-1','PSO-2','PSO-3'];
+    const coKeys = ['CO1','CO2','CO3','CO4','CO5'];
+
+    function normKey(k) {
+        return String(k || '').toUpperCase().replace(/[-_\s]/g, '');
+    }
+
+    function readDefaultVal(co, po) {
+        const row = defaultMapping[co] || {};
+        const target = normKey(po);
+        for (const [k, v] of Object.entries(row)) {
+            if (normKey(k) === target && v !== null && v !== undefined && v !== '') {
+                return String(parseInt(v, 10));
+            }
+        }
+        return '';
+    }
+
+    function syncHiddenJson() {
+        const out = {};
+        coKeys.forEach(co => {
+            out[co] = {};
+            poLabels.forEach(po => {
+                const sel = tbody.querySelector(`select[data-co="${co}"][data-po="${po}"]`);
+                const val = sel ? sel.value : '';
+                out[co][po] = val ? parseInt(val, 10) : null;
+            });
+        });
+        hiddenInput.value = JSON.stringify(out);
+    }
+
+    coKeys.forEach(co => {
+        const tr = document.createElement('tr');
+        const th = document.createElement('td');
+        th.className = 'fw-bold bg-white';
+        th.textContent = co;
+        tr.appendChild(th);
+
+        poLabels.forEach(po => {
+            const td = document.createElement('td');
+            td.className = 'p-0';
+            const sel = document.createElement('select');
+            sel.className = 'form-select form-select-sm border-0 text-center p-1';
+            sel.style.fontSize = '0.72rem';
+            sel.style.minWidth = '42px';
+            sel.setAttribute('data-co', co);
+            sel.setAttribute('data-po', po);
+            ['', '1', '2', '3'].forEach(optVal => {
+                const opt = document.createElement('option');
+                opt.value = optVal;
+                opt.textContent = optVal || '-';
+                sel.appendChild(opt);
+            });
+            sel.value = readDefaultVal(co, po);
+            sel.addEventListener('change', syncHiddenJson);
+            td.appendChild(sel);
+            tr.appendChild(td);
+        });
+        tbody.appendChild(tr);
+    });
+    syncHiddenJson();
+});
+</script>
 {% endblock %}

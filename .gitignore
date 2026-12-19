@@ -28,6 +28,7 @@ apps/**/*.xls
 !media/uploads/test_input_70_30.xlsx
 !media/uploads/test_input_60_40.xlsx
 !media/uploads/test_input_lab.xlsx
+!tests/fixtures/*.xlsx
 
 # Local environment & secrets
 .env

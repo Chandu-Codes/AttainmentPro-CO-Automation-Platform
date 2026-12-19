@@ -1,6 +1,7 @@
 import math
 import re
 import openpyxl
+from apps.core.excel_utils import load_workbook_safe
 
 
 def excel_round(val):
@@ -81,7 +82,7 @@ def parse_lab_input_excel(file_path):
     Returns:
         tuple: (students_list, info_dict)
     """
-    wb = openpyxl.load_workbook(file_path, data_only=True)
+    wb = load_workbook_safe(file_path, data_only=True)
     sheet, header_row, col_map = _detect_lab_sheet(wb)
 
     if sheet is None:

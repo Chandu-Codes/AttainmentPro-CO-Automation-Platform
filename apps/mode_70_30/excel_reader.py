@@ -1,6 +1,7 @@
 import openpyxl
 import re
 import logging
+from apps.core.excel_utils import load_workbook_safe
 
 logger = logging.getLogger(__name__)
 
@@ -38,7 +39,7 @@ def parse_input_book(filepath):
     
     Returns a dictionary with parsed students, metadata, has_student_names, and audit logs.
     """
-    wb = openpyxl.load_workbook(filepath, data_only=True)
+    wb = load_workbook_safe(filepath, data_only=True)
     sheet = wb['1'] if '1' in wb.sheetnames else wb.active
 
     # ----------------------------------------------------
