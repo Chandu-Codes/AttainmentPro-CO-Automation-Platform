@@ -42,6 +42,7 @@ INSTALLED_APPS = [
     'apps.mode_60_40.apps.Mode6040Config',
     'apps.mode_50_50.apps.Mode5050Config',
     'apps.mode_lab.apps.ModeLabConfig',
+    'apps.mode_custom.apps.ModeCustomConfig',
     'apps.web.apps.WebConfig',
 ]
 

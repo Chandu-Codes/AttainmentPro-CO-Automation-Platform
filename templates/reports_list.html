@@ -43,6 +43,9 @@
             <a href="{% url 'reports_list' %}?mode=LAB" class="btn btn-sm {% if filter_mode == 'LAB' %}btn-primary-google{% else %}btn-secondary-google{% endif %} py-1 px-3">
                 Lab Mode
             </a>
+            <a href="{% url 'reports_list' %}?mode=CUSTOM" class="btn btn-sm {% if filter_mode == 'CUSTOM' %}btn-primary-google{% else %}btn-secondary-google{% endif %} py-1 px-3">
+                Custom (1–100%)
+            </a>
         </div>
     </div>
 
@@ -77,6 +80,10 @@
                             {% elif r.attainment_type == '50_50' %}
                                 <span class="badge-mode mode-5050">
                                     <i class="fa-solid fa-graduation-cap"></i> 50-50
+                                </span>
+                            {% elif r.attainment_type == 'CUSTOM' %}
+                                <span class="badge-mode mode-custom">
+                                    <i class="fa-solid fa-sliders"></i> {{ r.course_config.custom_rules.model_label|default:'Custom' }}
                                 </span>
                             {% else %}
                                 <span class="badge-mode mode-lab">

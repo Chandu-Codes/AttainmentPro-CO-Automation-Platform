@@ -10,6 +10,7 @@ ATTAINMENT_TYPES = (
     ('60_40', '60-40 Attainment'),
     ('50_50', '50-50 Attainment'),
     ('LAB', 'Lab Attainment'),
+    ('CUSTOM', 'Custom Dynamic Attainment'),
 )
 
 def get_default_70_30_po_mapping():
@@ -101,8 +102,9 @@ class CourseConfig(models.Model):
     class_name = models.CharField(max_length=100, default='III YEAR /V SEM', blank=True)
     survey_inputs = models.JSONField(default=get_default_lab_survey_inputs, blank=True)
 
-    # Dynamic CO-PO/PSO mapping
+    # Dynamic CO-PO/PSO mapping & Custom 1-100 rules
     co_po_mapping = models.JSONField(default=dict, blank=True)
+    custom_rules = models.JSONField(default=dict, blank=True)
 
     @property
     def po_mapping(self):
@@ -125,6 +127,8 @@ class CourseConfig(models.Model):
                 self.co_po_mapping = get_default_50_50_po_mapping()
             elif self.attainment_type == 'LAB':
                 self.co_po_mapping = get_default_lab_po_mapping()
+            elif self.attainment_type == 'CUSTOM':
+                self.co_po_mapping = get_default_70_30_po_mapping()
         super().save(*args, **kwargs)
 
     def __str__(self):

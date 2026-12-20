@@ -20,6 +20,7 @@ urlpatterns = [
     # Protected Application Dashboard & Workflows
     path('dashboard/', views.dashboard, name='dashboard'),
     path('select-mode/', views.select_mode, name='select_mode'),
+    path('custom-attainment/', views.custom_attainment_view, name='custom_attainment'),
     path('upload/<str:attainment_type>/', views.workflow_upload, name='workflow_upload'),
     path('process/<uuid:upload_id>/', views.workflow_process, name='workflow_process'),
     path('results/<uuid:report_id>/', views.workflow_results, name='workflow_results'),

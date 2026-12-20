@@ -2,6 +2,7 @@ import os
 import logging
 from django.conf import settings
 from apps.core.models import CourseConfig, UploadedFile, GeneratedReport, sanitize_filename
+from apps.core.excel_utils import excel_round, norm_po_key
 from .excel_reader import parse_input_book
 from .excel_writer import write_excel_report
 from .calc_engine import distribute_mid1, distribute_mid2, distribute_see
@@ -49,8 +50,8 @@ def calculate_attainment_stats(students, config, exact_match=True):
                 mid_score = m2[2] + m2[6] + m2[7] + m2[10]
                 see_score = see[4]
 
-            # Total scaled score: Round((MID/20)*30 + (SEE/14)*70, 0)
-            ts = int(round((mid_score / 20.0) * 30.0 + (see_score / 14.0) * 70.0 + 1e-9))
+            # Total scaled score: Excel ROUND((MID/20)*30 + (SEE/14)*70, 0)
+            ts = excel_round((mid_score / 20.0) * 30.0 + (see_score / 14.0) * 70.0, 0)
             s.setdefault("ts_list", [0] * 5)[co_idx - 1] = ts
             
             # Attainment Level: >=60 -> Level 3; >=50 and <60 -> Level 2; <50 -> Level 1
@@ -90,7 +91,8 @@ def calculate_attainment_stats(students, config, exact_match=True):
             attained_co = co_stats[co_key]["avg_attainment"]
             
             co_map = mapping.get(co_key, {})
-            weight = co_map.get(po)
+            n_map = {norm_po_key(k): v for k, v in co_map.items()}
+            weight = n_map.get(norm_po_key(po))
             
             if weight is not None and str(weight).strip() != "" and str(weight).lower() != "none":
                 try:

@@ -10,6 +10,8 @@ Implements institutional formulas:
 """
 
 import math
+from functools import lru_cache
+from apps.core.excel_utils import excel_round
 
 # Question max marks specifications for 50-50 (MR25)
 # MID I: FA 1&2(4), FA 3&4(4), FA 5(2), Q1(5), Q2(5), Q3(5), Q4(5), Q5(5), Ass1,2(2), Ass3,4(2), Ass5(1)
@@ -25,24 +27,17 @@ PPT_Q_MAX = [2, 2, 2, 2, 2]                     # Sum = 10
 SEE_Q_MAX = [10, 10, 10, 10, 10]                # Sum = 50
 
 
-def distribute_marks_proportional(total, max_marks):
-    """
-    Distributes a total score across component questions proportionally based on weights.
-    Uses the largest remainder method with capacity constraints:
-      1. sum(allocated) == total
-      2. 0 <= allocated[i] <= max_marks[i]
-    """
+@lru_cache(maxsize=4096)
+def _distribute_marks_cached(total_int, max_marks):
     total_max = sum(max_marks)
-    total = max(0, min(int(round(total)) if isinstance(total, (int, float)) else 0, total_max))
+    if total_max == 0 or total_int <= 0:
+        return (0,) * len(max_marks)
+    if total_int >= total_max:
+        return tuple(max_marks)
 
-    if total_max == 0 or total == 0:
-        return [0] * len(max_marks)
-    if total == total_max:
-        return list(max_marks)
-
-    exact = [total * (m / total_max) for m in max_marks]
+    exact = [total_int * (m / total_max) for m in max_marks]
     floors = [math.floor(e) for e in exact]
-    remainder_needed = int(round(total - sum(floors)))
+    remainder_needed = int(round(total_int - sum(floors)))
 
     diffs = [(exact[i] - floors[i], max_marks[i], -i, i) for i in range(len(max_marks))]
     diffs.sort(reverse=True)
@@ -54,7 +49,19 @@ def distribute_marks_proportional(total, max_marks):
     for i in range(len(floors)):
         floors[i] = min(floors[i], max_marks[i])
 
-    return floors
+    return tuple(floors)
+
+
+def distribute_marks_proportional(total, max_marks):
+    """
+    Distributes a total score across component questions proportionally based on weights.
+    Uses the largest remainder method with capacity constraints:
+      1. sum(allocated) == total
+      2. 0 <= allocated[i] <= max_marks[i]
+    """
+    total_max = sum(max_marks)
+    total_int = max(0, min(int(round(total)) if isinstance(total, (int, float)) else 0, total_max))
+    return list(_distribute_marks_cached(total_int, tuple(max_marks)))
 
 
 def distribute_mid1(total):
@@ -116,7 +123,7 @@ def compute_student_co_components(m1_q, m2_q, ppt_q, see_q):
 
     for m, p, s in zip(mids, ppts, sees):
         # TS = ROUND((MID/16)*40 + (PPT/2)*10 + (SEE/10)*50, 0)
-        ts_val = int(round((m / 16.0) * 40.0 + (p / 2.0) * 10.0 + (s / 10.0) * 50.0 + 1e-9))
+        ts_val = excel_round((m / 16.0) * 40.0 + (p / 2.0) * 10.0 + (s / 10.0) * 50.0, 0)
         if ts_val >= 60:
             aw_val = 3
         elif ts_val >= 50:

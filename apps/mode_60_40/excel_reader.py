@@ -1,7 +1,7 @@
 """Reads the input Excel file and extracts student marks data."""
 import re
 import openpyxl
-from apps.core.excel_utils import load_workbook_safe
+from apps.core.excel_utils import load_workbook_safe, parse_absent_status
 
 
 def _normalize_header(header_val):
@@ -120,8 +120,21 @@ def validate_and_read_input_file(file_path_or_file):
     first_non_empty_headers = []
     first_sheet_name = wb.sheetnames[0] if wb.sheetnames else 'Sheet1'
 
-    # Search all worksheets to find the one containing student marks
+    # Search worksheets prioritizing Sheet '1', then active sheet, then remaining sheets
+    ordered_sheets = []
+    seen_titles = set()
+    if '1' in wb.sheetnames:
+        ordered_sheets.append(wb['1'])
+        seen_titles.add('1')
+    if wb.active and wb.active.title not in seen_titles:
+        ordered_sheets.append(wb.active)
+        seen_titles.add(wb.active.title)
     for ws in wb.worksheets:
+        if ws.title not in seen_titles:
+            ordered_sheets.append(ws)
+            seen_titles.add(ws.title)
+
+    for ws in ordered_sheets:
         for r in range(1, min(ws.max_row + 1, 25)):
             row_vals = [ws.cell(r, c).value for c in range(1, min(ws.max_column + 1, 35))]
             non_empty_cells = [str(v).strip() for v in row_vals if v is not None and str(v).strip()]
@@ -131,7 +144,7 @@ def validate_and_read_input_file(file_path_or_file):
 
             norm_row = [_normalize_header(v) for v in row_vals]
             has_roll = any(
-                any(k in h for k in ['roll no', 'hall ticket', 'htno', 'ht no', 'reg no', 'pin no'])
+                any(k in h for k in ['roll no', 'rollno', 'hall ticket', 'hallticket', 'htno', 'ht no', 'reg no', 'regno', 'pin no', 'pinno'])
                 for h in norm_row
             )
             has_name = any(
@@ -149,7 +162,7 @@ def validate_and_read_input_file(file_path_or_file):
                     is_avg = ('average' in h or h.startswith('avg'))
                     if 'sno' not in col_map and any(k in h for k in ['s no', 'sno', 'sl no', 'serial']):
                         col_map['sno'] = c_idx
-                    elif 'hall_ticket' not in col_map and any(k in h for k in ['roll no', 'hall ticket', 'htno', 'ht no', 'reg no', 'pin no']):
+                    elif 'hall_ticket' not in col_map and any(k in h for k in ['roll no', 'rollno', 'hall ticket', 'hallticket', 'htno', 'ht no', 'reg no', 'regno', 'pin no', 'pinno']):
                         col_map['hall_ticket'] = c_idx
                     elif 'name' not in col_map and (any(k in h for k in ['student name', 'name of the student', 'name of student', 'candidate name']) or (h == 'name' or 'name' in h.split())):
                         col_map['name'] = c_idx
@@ -161,11 +174,11 @@ def validate_and_read_input_file(file_path_or_file):
                         col_map['ppt'] = c_idx
                     elif 'total_internal' not in col_map and 'total internal' in h:
                         col_map['total_internal'] = c_idx
-                    elif 'int' not in col_map and (h == 'int' or h == 'internal' or h == 'internal marks'):
+                    elif 'int' not in col_map and h in ('int', 'int marks', 'int mark', 'internal', 'internal marks', 'internal mark', 'internal score', 'cie', 'cie marks'):
                         col_map['int'] = c_idx
-                    elif 'see' not in col_map and any(k in h for k in ['end semester', 'end sem', 'see']):
+                    elif 'see' not in col_map and any(k in h for k in ['end semester', 'end sem', 'endsem', 'see']):
                         col_map['see'] = c_idx
-                    elif 'ext' not in col_map and (h == 'ext' or h == 'external' or h == 'external marks'):
+                    elif 'ext' not in col_map and h in ('ext', 'ext marks', 'ext mark', 'external', 'external marks', 'external mark', 'external score'):
                         col_map['ext'] = c_idx
 
                 has_mid1_mid2_see = ('mid1' in col_map and 'mid2' in col_map and ('see' in col_map or 'ext' in col_map))
@@ -268,11 +281,21 @@ def validate_and_read_input_file(file_path_or_file):
         hall_val = target_ws.cell(r, target_col_map.get('hall_ticket', 2)).value if 'hall_ticket' in target_col_map else None
         name_val = target_ws.cell(r, target_col_map.get('name', 3)).value if 'name' in target_col_map else None
 
-        # Skip rows without student identity or repeated/summary header rows
-        if not hall_val and not name_val:
-            continue
+        # Skip rows without student identity or repeated/summary/footer rows
         ht_clean = str(hall_val or '').strip()
-        if ht_clean.lower() in ('hall ticket.no', 'roll no', 's.no', 's. no', 'total', 'average'):
+        name_clean = str(name_val or '').strip()
+        if not ht_clean and not name_clean:
+            continue
+        if 'hall_ticket' in target_col_map and not ht_clean:
+            continue
+        skip_terms = (
+            'hall ticket.no', 'roll no', 's.no', 's. no', 'total', 'average',
+            'course average', 'course end survey', 'co attainment',
+            'coordinator', 'hod', 'head of the department', 'principal',
+        )
+        if ht_clean.lower() in skip_terms or name_clean.lower() in skip_terms:
+            continue
+        if 'hall_ticket' in target_col_map and not re.search(r'\d', ht_clean):
             continue
 
         sno_val = target_ws.cell(r, target_col_map.get('sno', 1)).value if 'sno' in target_col_map else None
@@ -317,8 +340,10 @@ def validate_and_read_input_file(file_path_or_file):
                 mid1_v = 0
                 mid2_v = 0
 
+            int_flag = parse_absent_status(int_raw)
+            ext_flag = parse_absent_status(ext_raw)
             see_v = safe_num(ext_raw)
-            see_num = 0 if see_v == 'AB' else max(0, min(see_v, 60))
+            see_num = 0 if see_v in ('AB', 'MP') else max(0, min(see_v, 60))
 
             students.append({
                 'sno': sno_int,
@@ -328,7 +353,10 @@ def validate_and_read_input_file(file_path_or_file):
                 'mid2': mid2_v,
                 'ppt': ppt_v,
                 'see': see_num,
-                'see_raw': ext_raw,
+                'mid1_raw': int_flag if int_flag else mid1_v,
+                'mid2_raw': int_flag if int_flag else mid2_v,
+                'ppt_raw': int_flag if int_flag else ppt_v,
+                'see_raw': ext_flag if ext_flag else see_num,
             })
         else:
             # Book1 format: explicit mid1, mid2, optional ppt, see
@@ -336,26 +364,39 @@ def validate_and_read_input_file(file_path_or_file):
             mid2_raw = target_ws.cell(r, target_col_map['mid2']).value if 'mid2' in target_col_map else 0
             if 'ppt' in target_col_map:
                 ppt_cell_val = target_ws.cell(r, target_col_map['ppt']).value
-                ppt_raw = 5 if ppt_cell_val is None else ppt_cell_val
+                ppt_raw_in = 0 if (ppt_cell_val is None or str(ppt_cell_val).strip() == '') else ppt_cell_val
             else:
-                ppt_raw = 5
+                ppt_raw_in = 5
             see_col = target_col_map.get('see', target_col_map.get('ext'))
             see_raw = target_ws.cell(r, see_col).value if see_col else 0
 
+            m1_flag = parse_absent_status(mid1_raw)
+            m2_flag = parse_absent_status(mid2_raw)
+            ppt_flag = parse_absent_status(ppt_raw_in)
+            see_flag = parse_absent_status(see_raw)
+
             mid1_v = safe_num(mid1_raw)
             mid2_v = safe_num(mid2_raw)
-            ppt_v = safe_num(ppt_raw)
+            ppt_v = safe_num(ppt_raw_in)
             see_v = safe_num(see_raw)
+
+            mid1_num = 0 if mid1_v in ('AB', 'MP') else max(0, min(mid1_v, 35))
+            mid2_num = 0 if mid2_v in ('AB', 'MP') else max(0, min(mid2_v, 35))
+            ppt_num = 0 if ppt_v in ('AB', 'MP') else max(0, min(ppt_v, 5))
+            see_num = 0 if see_v in ('AB', 'MP') else max(0, min(see_v, 60))
 
             students.append({
                 'sno': sno_int,
                 'hall_ticket': ht_clean,
                 'name': str(name_val or '').strip(),
-                'mid1': 0 if mid1_v == 'AB' else max(0, min(mid1_v, 35)),
-                'mid2': 0 if mid2_v == 'AB' else max(0, min(mid2_v, 35)),
-                'ppt': 0 if ppt_v == 'AB' else max(0, min(ppt_v, 5)),
-                'see': 0 if see_v == 'AB' else max(0, min(see_v, 60)),
-                'see_raw': see_raw,
+                'mid1': mid1_num,
+                'mid2': mid2_num,
+                'ppt': ppt_num,
+                'see': see_num,
+                'mid1_raw': m1_flag if m1_flag else mid1_num,
+                'mid2_raw': m2_flag if m2_flag else mid2_num,
+                'ppt_raw': ppt_flag if ppt_flag else ppt_num,
+                'see_raw': see_flag if see_flag else see_num,
             })
         current_sno += 1
 

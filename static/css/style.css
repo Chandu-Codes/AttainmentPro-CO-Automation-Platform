@@ -40,6 +40,10 @@
   --mode-lab-border: #ddd6fe;
   --mode-lab-pill: #ede9fe;
 
+  --mode-custom: #d97706;
+  --mode-custom-light: #fef3c7;
+  --mode-custom-border: #fde68a;
+
   --accent-amber: #d97706;
   --accent-amber-light: #fef3c7;
   --accent-rose: #e11d48;
@@ -934,6 +938,18 @@ a {
   background-color: var(--mode-lab-light);
   color: var(--mode-lab);
   border: 1px solid var(--mode-lab-border);
+}
+
+.badge-mode.mode-custom {
+  background-color: var(--mode-custom-light);
+  color: var(--mode-custom);
+  border: 1px solid var(--mode-custom-border);
+}
+
+.btn-xs {
+  padding: 0.2rem 0.55rem;
+  font-size: 0.72rem;
+  border-radius: 6px;
 }
 
 .badge-status-attained {

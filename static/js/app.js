@@ -163,7 +163,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     activeIndicator.innerHTML = '<i class="fa-solid fa-spinner fa-spin text-primary"></i>';
                 }
                 currentStep++;
-                setTimeout(advanceStep, 600);
+                setTimeout(advanceStep, 50);
             } else {
                 // Submit calculation trigger form
                 const triggerForm = document.getElementById('triggerCalculationForm');
@@ -172,7 +172,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             }
         }
-        setTimeout(advanceStep, 400);
+        setTimeout(advanceStep, 40);
     }
 
     // ---------------------------------------------------------------

@@ -1,5 +1,6 @@
 """Main report generator - orchestrates reading, calculating, and writing."""
 import os
+from copy import copy
 from xml.etree.ElementTree import Element, SubElement
 
 import openpyxl.worksheet._writer as _openpyxl_writer
@@ -13,6 +14,7 @@ from openpyxl.utils import get_column_letter
 
 from .excel_reader import validate_and_read_input_file
 from .excel_writer import (
+    ALL_BORDER,
     CENTER,
     FONT_CELL,
     FONT_SM_NORM,
@@ -29,6 +31,7 @@ from .excel_writer import (
 )
 
 import apps.core.excel_utils
+from apps.core.excel_utils import compile_cell_styles, parse_absent_status
 
 
 def _write_student_row(ws, r, student, co_vals=None, has_student_names=True):
@@ -37,8 +40,15 @@ def _write_student_row(ws, r, student, co_vals=None, has_student_names=True):
         from .calc_engine import compute_co_values
         co_vals = compute_co_values(student)
 
-    see_raw = student.get('see_raw', student['see'])
-    see_display = see_raw if isinstance(see_raw, str) and str(see_raw).strip().upper() == 'AB' else student['see']
+    m1_flag = parse_absent_status(student.get('mid1_raw'))
+    m2_flag = parse_absent_status(student.get('mid2_raw'))
+    ppt_flag = parse_absent_status(student.get('ppt_raw'))
+    see_flag = parse_absent_status(student.get('see_raw'))
+
+    m1_disp = m1_flag if m1_flag else student['mid1']
+    m2_disp = m2_flag if m2_flag else student['mid2']
+    ppt_disp = ppt_flag if ppt_flag else student['ppt']
+    see_display = see_flag if see_flag else student['see']
     max_table_col = 69 if has_student_names else 68
 
     ws.cell(row=r, column=1, value=student['sno']).font = FONT_CELL
@@ -50,34 +60,36 @@ def _write_student_row(ws, r, student, co_vals=None, has_student_names=True):
         ws.cell(row=r, column=3).alignment = LEFT
 
     # Col D=MID I, E=MID II (shifted -1 if no Student Name)
-    ws.cell(row=r, column=_col_idx(4, has_student_names), value=student['mid1']).font = FONT_CELL
+    ws.cell(row=r, column=_col_idx(4, has_student_names), value=m1_disp).font = FONT_CELL
     ws.cell(row=r, column=_col_idx(4, has_student_names)).alignment = CENTER
-    ws.cell(row=r, column=_col_idx(5, has_student_names), value=student['mid2']).font = FONT_CELL
+    ws.cell(row=r, column=_col_idx(5, has_student_names), value=m2_disp).font = FONT_CELL
     ws.cell(row=r, column=_col_idx(5, has_student_names)).alignment = CENTER
 
-    # Col F=Average of Mids: =ROUND((D14+E14)/2,0)
-    ws.cell(row=r, column=_col_idx(6, has_student_names), value=_f(f'=ROUND((D{r}+E{r})/2,0)', has_student_names)).font = FONT_CELL
+    # Col F=Average of Mids: SUM when AB/MP present so text behaves as 0 without #VALUE!
+    f_avg = f'=ROUND(SUM(D{r},E{r})/2,0)' if (m1_flag or m2_flag) else f'=ROUND((D{r}+E{r})/2,0)'
+    ws.cell(row=r, column=_col_idx(6, has_student_names), value=_f(f_avg, has_student_names)).font = FONT_CELL
     ws.cell(row=r, column=_col_idx(6, has_student_names)).alignment = CENTER
 
     # Col G=PPT Presentation (05)
-    ws.cell(row=r, column=_col_idx(7, has_student_names), value=student['ppt']).font = FONT_CELL
+    ws.cell(row=r, column=_col_idx(7, has_student_names), value=ppt_disp).font = FONT_CELL
     ws.cell(row=r, column=_col_idx(7, has_student_names)).alignment = CENTER
 
-    # Col H=Total Internal (40): =F14+G14
-    ws.cell(row=r, column=_col_idx(8, has_student_names), value=_f(f'=F{r}+G{r}', has_student_names)).font = FONT_CELL
+    # Col H=Total Internal (40)
+    f_tot_int = f'=SUM(F{r},G{r})' if ppt_flag else f'=F{r}+G{r}'
+    ws.cell(row=r, column=_col_idx(8, has_student_names), value=_f(f_tot_int, has_student_names)).font = FONT_CELL
     ws.cell(row=r, column=_col_idx(8, has_student_names)).alignment = CENTER
 
     # Col I=End Semester (60)
     ws.cell(row=r, column=_col_idx(9, has_student_names), value=see_display).font = FONT_CELL
     ws.cell(row=r, column=_col_idx(9, has_student_names)).alignment = CENTER
 
-    # TM columns for formula logic
+    # TM columns for formula logic (numeric 0 for AB/MP/empty)
     # U (col 21) = MID I Total, AG (col 33) = MID II Total, AR (col 44) = End Sem Total
     ws.cell(row=r, column=_col_idx(21, has_student_names), value=student['mid1']).font = FONT_SM_NORM
     ws.cell(row=r, column=_col_idx(21, has_student_names)).alignment = CENTER
     ws.cell(row=r, column=_col_idx(33, has_student_names), value=student['mid2']).font = FONT_SM_NORM
     ws.cell(row=r, column=_col_idx(33, has_student_names)).alignment = CENTER
-    see_num = 0 if (isinstance(see_raw, str) and str(see_raw).strip().upper() == 'AB') else student['see']
+    see_num = 0 if see_flag else student['see']
     ws.cell(row=r, column=_col_idx(44, has_student_names), value=see_num).font = FONT_SM_NORM
     ws.cell(row=r, column=_col_idx(44, has_student_names)).alignment = CENTER
 
@@ -110,9 +122,10 @@ def _write_student_row(ws, r, student, co_vals=None, has_student_names=True):
         ws.cell(row=r, column=col).alignment = CENTER
 
     # PPT Viva distribution (cols AS to AW = base cols 45 to 49)
+    ppt_dist_formula = f'=ROUND(N(G{r})/5,0)' if ppt_flag else f'=ROUND(G{r}/5,0)'
     for i in range(5):
         col = _col_idx(45 + i, has_student_names)
-        ws.cell(row=r, column=col, value=_f(f'=ROUND(G{r}/5,0)', has_student_names)).font = FONT_SM_NORM
+        ws.cell(row=r, column=col, value=_f(ppt_dist_formula, has_student_names)).font = FONT_SM_NORM
         ws.cell(row=r, column=col).alignment = CENTER
 
     # CO1 (AX, AY, AZ, BA -> base cols 50 to 53)
@@ -397,13 +410,16 @@ def _build_sheet2(wb, ws1_name, config, first_data_row, last_data_row, att_row, 
     for s in chart.series:
         s.cat = AxDataSource(strRef=StrRef(f=cat_formula))
 
-    # Explicit series titles for Level 1, Level 2, Level 3
+    # Explicit series titles and classic Office colors matching Actual 60-40 Sheet
     chart.series[0].title = SeriesLabel(v='Level 1')
     chart.series[1].title = SeriesLabel(v='Level 2')
     chart.series[2].title = SeriesLabel(v='Level 3')
+    chart.series[0].graphicalProperties.solidFill = "4F81BD"
+    chart.series[1].graphicalProperties.solidFill = "C0504D"
+    chart.series[2].graphicalProperties.solidFill = "9BBB59"
 
-    # Position legend cleanly at top with no title collision
-    chart.legend.legendPos = "t"
+    # Position legend on the right matching Actual 60-40 Sheet
+    chart.legend.position = "r"
     chart.legend.overlay = False
 
     # X-axis label positioning directly next to axis; no overlapping axis titles
@@ -421,11 +437,11 @@ def _build_sheet2(wb, ws1_name, config, first_data_row, last_data_row, att_row, 
     # Rounded border styling matching institutional format
     chart.roundedCorners = True
 
-    # Proportional dimensions: width 19 cm (cols B-M), height 7.5 cm (rows 18-33, safely ends before row 35/36)
+    # Proportional dimensions: width 19 cm (cols B-M), height 7.5 cm (rows 17-32)
     chart.width = 19
     chart.height = 7.5
 
-    ws.add_chart(chart, "B18")
+    ws.add_chart(chart, "B17")
 
     # CO-PO Mapping
     _merge_and_set(ws, 'A36:A37', 'Name of the course', FONT_SUB)
@@ -488,7 +504,10 @@ def _build_sheet2(wb, ws1_name, config, first_data_row, last_data_row, att_row, 
             if sum_weights == 0:
                 po_att = 0.0
             else:
-                weighted_sum = sum(summary.get(f'co{i+1}_final', 0) * col_vals[i] for i in range(5))
+                weighted_sum = sum(
+                    summary.get(f'co{i+1}_final_exact', summary.get(f'co{i+1}_final', 0)) * col_vals[i]
+                    for i in range(5)
+                )
                 po_att = round(weighted_sum / sum_weights, 2)
             cache[f'{col_l}43'] = po_att
         po_attainments[po_labels[j]] = po_att
@@ -499,7 +518,7 @@ def _build_sheet2(wb, ws1_name, config, first_data_row, last_data_row, att_row, 
     ws['P46'] = 'HOD'
     ws['P46'].font = FONT_SUB
 
-    ws.column_dimensions['A'].width = 12
+    ws.column_dimensions['A'].width = 18
     ws.column_dimensions['B'].width = 8
     ws.column_dimensions['C'].width = 14
     for col_i in range(4, 19):
@@ -508,7 +527,7 @@ def _build_sheet2(wb, ws1_name, config, first_data_row, last_data_row, att_row, 
     return po_attainments
 
 
-def generate_report(input_file_path, config, output_path):
+def generate_report(input_file_path, config, output_path, run_validation=False):
     """Generate the complete CO Attainment Excel report and preserve formulas."""
     students, sheet_info = validate_and_read_input_file(input_file_path)
     has_student_names = sheet_info.get('has_student_names', any(bool(str(s.get('name') or '').strip()) for s in students))
@@ -530,7 +549,7 @@ def generate_report(input_file_path, config, output_path):
             pass
 
     # Pre-calculate student CO values and summary for formula caching in Protected View
-    from .calc_engine import compute_co_values, compute_summary
+    from .calc_engine import compute_co_values, compute_summary, reconcile_marks
     from apps.mode_lab.calc_engine import safe_eval_survey
 
     all_co_data = [compute_co_values(s) for s in students]
@@ -550,14 +569,143 @@ def generate_report(input_file_path, config, output_path):
     wb = Workbook()
     ws = wb.active
     ws.title = '1'
-    ws._formula_values = {}
+    cache = ws._formula_values = {}
 
     build_sheet1_headers(ws, config, has_student_names=has_student_names)
 
+    # Pre-compile workbook styles & hoist row-13 limits + column mappings out of the row loop
+    _compiled = compile_cell_styles(wb, {
+        'cell': {'font': FONT_CELL, 'alignment': CENTER, 'border': ALL_BORDER},
+        'left': {'font': FONT_CELL, 'alignment': LEFT, 'border': ALL_BORDER},
+        'sm': {'font': FONT_SM_NORM, 'alignment': CENTER, 'border': ALL_BORDER},
+        'aw': {'font': Font(name='Times New Roman', size=11, bold=True), 'alignment': CENTER, 'border': ALL_BORDER},
+    })
+    st_cell = _compiled['cell']
+    st_left = _compiled['left']
+    st_sm = _compiled['sm']
+    st_aw = _compiled['aw']
+
+    mid1_maxes = [ws.cell(row=13, column=_col_idx(c, has_student_names)).value for c in range(10, 21)]
+    mid2_maxes = [ws.cell(row=13, column=_col_idx(c, has_student_names)).value for c in range(22, 33)]
+    see_maxes = [ws.cell(row=13, column=_col_idx(c, has_student_names)).value for c in range(34, 44)]
+
+    c_4, c_5, c_6, c_7, c_8, c_9 = (_col_idx(i, has_student_names) for i in range(4, 10))
+    c_21 = _col_idx(21, has_student_names)
+    c_33 = _col_idx(33, has_student_names)
+    c_44 = _col_idx(44, has_student_names)
+    m1_cols = [_col_idx(10 + i, has_student_names) for i in range(11)]
+    m2_cols = [_col_idx(22 + i, has_student_names) for i in range(11)]
+    see_cols = [_col_idx(34 + i, has_student_names) for i in range(10)]
+    ppt_cols = [_col_idx(45 + i, has_student_names) for i in range(5)]
+    co_groups = [tuple(_col_idx(50 + g * 4 + j, has_student_names) for j in range(4)) for g in range(5)]
+
+    L = {x: _col_let(x, has_student_names) for x in (
+        'D','E','F','G','H','I','J','K','L','M','N','O','P','Q','R','S','T','U','V','W','X','Y','Z',
+        'AA','AB','AC','AD','AE','AF','AG','AH','AI','AJ','AK','AL','AM','AN','AO','AP','AQ','AR','AS','AT','AU','AV','AW',
+        'AX','AY','AZ','BA','BB','BC','BD','BE','BF','BG','BH','BI','BJ','BK','BL','BM','BN','BO','BP','BQ'
+    )}
+
+    def _put(row_n, col_n, val, st):
+        cell = ws.cell(row=row_n, column=col_n, value=val)
+        cell._style = st
+
+    ws.sheet_format.defaultRowHeight = 15.75
+    ws.sheet_format.customHeight = True
     first_data_row = 14
     for idx, student in enumerate(students):
-        row_num = first_data_row + idx
-        _write_student_row(ws, row_num, student, co_vals=all_co_data[idx], has_student_names=has_student_names)
+        r = first_data_row + idx
+        co_vals = all_co_data[idx]
+        m1_flag = parse_absent_status(student.get('mid1_raw'))
+        m2_flag = parse_absent_status(student.get('mid2_raw'))
+        ppt_flag = parse_absent_status(student.get('ppt_raw'))
+        see_flag = parse_absent_status(student.get('see_raw'))
+
+        m1_disp = m1_flag if m1_flag else student['mid1']
+        m2_disp = m2_flag if m2_flag else student['mid2']
+        ppt_disp = ppt_flag if ppt_flag else student['ppt']
+        see_display = see_flag if see_flag else student['see']
+        see_num = 0 if see_flag else student['see']
+
+        _put(r, 1, student['sno'], st_cell)
+        _put(r, 2, student['hall_ticket'], st_cell)
+        if has_student_names:
+            _put(r, 3, student.get('name', ''), st_left)
+
+        _put(r, c_4, m1_disp, st_cell)
+        _put(r, c_5, m2_disp, st_cell)
+        avg_f = (
+            f"=ROUND(SUM({L['D']}{r},{L['E']}{r})/2,0)"
+            if (m1_flag or m2_flag)
+            else f"=ROUND(({L['D']}{r}+{L['E']}{r})/2,0)"
+        )
+        _put(r, c_6, avg_f, st_cell)
+        _put(r, c_7, ppt_disp, st_cell)
+        tot_int_f = f"=SUM({L['F']}{r},{L['G']}{r})" if ppt_flag else f"={L['F']}{r}+{L['G']}{r}"
+        _put(r, c_8, tot_int_f, st_cell)
+        _put(r, c_9, see_display, st_cell)
+
+        _put(r, c_21, student['mid1'], st_sm)
+        _put(r, c_33, student['mid2'], st_sm)
+        _put(r, c_44, see_num, st_sm)
+
+        for col, val in zip(m1_cols, reconcile_marks(student['mid1'], mid1_maxes)):
+            _put(r, col, val, st_sm)
+        for col, val in zip(m2_cols, reconcile_marks(student['mid2'], mid2_maxes)):
+            _put(r, col, val, st_sm)
+        for col, val in zip(see_cols, reconcile_marks(see_num, see_maxes)):
+            _put(r, col, val, st_sm)
+        ppt_formula = f"=ROUND(N({L['G']}{r})/5,0)" if ppt_flag else f"=ROUND({L['G']}{r}/5,0)"
+        for col in ppt_cols:
+            _put(r, col, ppt_formula, st_sm)
+
+        co_specs = [
+            (f"={L['J']}{r}+{L['M']}{r}+{L['N']}{r}+{L['R']}{r}+{L['AS']}{r}", f"={L['AH']}{r}+{L['AM']}{r}", f"=ROUND(({L['AX']}{r}/15)*40+({L['AY']}{r}/12)*60,0)", f"=IF(({L['AZ']}{r}>=60),3,IF(AND({L['AZ']}{r}<60,{L['AZ']}{r}>=50),2,IF({L['AZ']}{r}<50,1)))"),
+            (f"={L['K']}{r}+{L['O']}{r}+{L['P']}{r}+{L['S']}{r}+{L['AT']}{r}", f"={L['AI']}{r}+{L['AN']}{r}", f"=ROUND(({L['BB']}{r}/15)*40+({L['BC']}{r}/12)*60,0)", f"=IF(({L['BD']}{r}>=60),3,IF(AND({L['BD']}{r}<60,{L['BD']}{r}>=50),2,IF({L['BD']}{r}<50,1)))"),
+            (f"={L['L']}{r}+{L['Q']}{r}+{L['T']}{r}+{L['V']}{r}+{L['Y']}{r}+{L['AD']}{r}+{L['AU']}{r}", f"={L['AJ']}{r}+{L['AO']}{r}", f"=ROUND(({L['BF']}{r}/15)*40+({L['BG']}{r}/12)*60,0)", f"=IF(({L['BH']}{r}>=60),3,IF(AND({L['BH']}{r}<60,{L['BH']}{r}>=50),2,IF({L['BH']}{r}<50,1)))"),
+            (f"={L['W']}{r}+{L['Z']}{r}+{L['AA']}{r}+{L['AE']}{r}+{L['AV']}{r}", f"={L['AK']}{r}+{L['AP']}{r}", f"=ROUND(({L['BJ']}{r}/15)*40+({L['BK']}{r}/12)*60,0)", f"=IF(({L['BL']}{r}>=60),3,IF(AND({L['BL']}{r}<60,{L['BL']}{r}>=50),2,IF({L['BL']}{r}<50,1)))"),
+            (f"={L['X']}{r}+{L['AB']}{r}+{L['AC']}{r}+{L['AF']}{r}+{L['AW']}{r}", f"={L['AL']}{r}+{L['AQ']}{r}", f"=ROUND(({L['BN']}{r}/15)*40+({L['BO']}{r}/12)*60,0)", f"=IF(({L['BP']}{r}>=60),3,IF(AND({L['BP']}{r}<60,{L['BP']}{r}>=50),2,IF({L['BP']}{r}<50,1)))"),
+        ]
+        for (c_m, c_s, c_t, c_a), (f_m, f_s, f_t, f_a) in zip(co_groups, co_specs):
+            _put(r, c_m, f_m, st_cell)
+            _put(r, c_s, f_s, st_cell)
+            _put(r, c_t, f_t, st_cell)
+            _put(r, c_a, f_a, st_aw)
+
+        cache[f"{L['F']}{r}"] = co_vals['avg_mids']
+        cache[f"{L['H']}{r}"] = co_vals['total_internal']
+        mid1_q_wise = student.get('mid1_q_wise')
+        mid2_q_wise = student.get('mid2_q_wise')
+        see_q_wise = student.get('see_q_wise')
+        cache[f"{L['U']}{r}"] = sum(mid1_q_wise) if mid1_q_wise else student.get('mid1', 0)
+        cache[f"{L['AG']}{r}"] = sum(mid2_q_wise) if mid2_q_wise else student.get('mid2', 0)
+        cache[f"{L['AR']}{r}"] = sum(see_q_wise) if see_q_wise else student.get('see', 0)
+        for i, col_l in enumerate(('AS', 'AT', 'AU', 'AV', 'AW')):
+            cache[f"{L[col_l]}{r}"] = co_vals['ppt_dist'][i]
+
+        cache[f"{L['AX']}{r}"] = co_vals['co1_mid']
+        cache[f"{L['AY']}{r}"] = co_vals['co1_see']
+        cache[f"{L['AZ']}{r}"] = co_vals['co1_ts']
+        cache[f"{L['BA']}{r}"] = co_vals['co1_aw']
+
+        cache[f"{L['BB']}{r}"] = co_vals['co2_mid']
+        cache[f"{L['BC']}{r}"] = co_vals['co2_see']
+        cache[f"{L['BD']}{r}"] = co_vals['co2_ts']
+        cache[f"{L['BE']}{r}"] = co_vals['co2_aw']
+
+        cache[f"{L['BF']}{r}"] = co_vals['co3_mid']
+        cache[f"{L['BG']}{r}"] = co_vals['co3_see']
+        cache[f"{L['BH']}{r}"] = co_vals['co3_ts']
+        cache[f"{L['BI']}{r}"] = co_vals['co3_aw']
+
+        cache[f"{L['BJ']}{r}"] = co_vals['co4_mid']
+        cache[f"{L['BK']}{r}"] = co_vals['co4_see']
+        cache[f"{L['BL']}{r}"] = co_vals['co4_ts']
+        cache[f"{L['BM']}{r}"] = co_vals['co4_aw']
+
+        cache[f"{L['BN']}{r}"] = co_vals['co5_mid']
+        cache[f"{L['BO']}{r}"] = co_vals['co5_see']
+        cache[f"{L['BP']}{r}"] = co_vals['co5_ts']
+        cache[f"{L['BQ']}{r}"] = co_vals['co5_aw']
 
     last_data_row = first_data_row + len(students) - 1
     _avg_row, _survey_row, att_row = _write_summary_rows(
@@ -579,9 +727,10 @@ def generate_report(input_file_path, config, output_path):
     wb.save(output_path)
     wb.close()
 
-    # Automatic Post-Generation Validation
-    from .validator import validate_workbook
-    val_metrics = validate_workbook(output_path, input_file=input_file_path)
+    val_metrics = None
+    if run_validation:
+        from .validator import validate_workbook
+        val_metrics = validate_workbook(output_path, input_file=input_file_path)
 
     return {
         'student_count': len(students),

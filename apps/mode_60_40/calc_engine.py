@@ -1,5 +1,6 @@
 """CO Attainment calculation engine - computes all values from raw marks."""
 import math
+from functools import lru_cache
 
 
 def excel_round(val, decimals=0):
@@ -28,24 +29,18 @@ def calc_total_internal(avg_mids, ppt):
     return avg_mids + ppt
 
 
-def reconcile_marks(total, max_marks):
-    """Dynamically allocate a total score across component questions proportionally,
-    guaranteeing that:
-    1. sum(components) == total
-    2. 0 <= component <= max_mark for every component
-    3. Allocations adhere to the largest remainder principle with capacity constraints.
-    """
-    total = int(excel_round(total)) if total is not None else 0
-    M = sum(max_marks)
-    if total <= 0 or M <= 0:
-        return [0] * len(max_marks)
-    if total >= M:
-        return list(max_marks)
+@lru_cache(maxsize=4096)
+def _reconcile_marks_cached(total_int, max_marks):
+    m_sum = sum(max_marks)
+    if total_int <= 0 or m_sum <= 0:
+        return (0,) * len(max_marks)
+    if total_int >= m_sum:
+        return tuple(max_marks)
 
-    raw = [(total / M) * m for m in max_marks]
+    raw = [(total_int / m_sum) * m for m in max_marks]
     base = [int(r) for r in raw]
     remainders = [r - b for r, b in zip(raw, base)]
-    deficit = total - sum(base)
+    deficit = total_int - sum(base)
 
     # Sort indices by remainder descending, then by larger max_mark, then original index
     indices = sorted(range(len(max_marks)), key=lambda i: (remainders[i], max_marks[i], -i), reverse=True)
@@ -63,7 +58,18 @@ def reconcile_marks(total, max_marks):
                 allocated[idx] += 1
                 deficit -= 1
 
-    return allocated
+    return tuple(allocated)
+
+
+def reconcile_marks(total, max_marks):
+    """Dynamically allocate a total score across component questions proportionally,
+    guaranteeing that:
+    1. sum(components) == total
+    2. 0 <= component <= max_mark for every component
+    3. Allocations adhere to the largest remainder principle with capacity constraints.
+    """
+    total_int = int(excel_round(total)) if total is not None else 0
+    return list(_reconcile_marks_cached(total_int, tuple(max_marks)))
 
 
 def distribute_mid1_marks(mid1_total, max_marks=None):
@@ -221,6 +227,7 @@ def compute_summary(all_co_data, total_students, survey_values):
         aw_sum = sum(d[f'{co}_aw'] for d in all_co_data)
         direct = (aw_sum / n) if n else 0.0
         summary[f'{co}_survey'] = sv
+        summary[f'{co}_final_exact'] = 0.8 * direct + 0.2 * sv
         summary[f'{co}_final'] = round(0.8 * direct + 0.2 * sv, 2)
 
     return summary

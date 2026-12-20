@@ -30,10 +30,13 @@ def generate_lab_report(config_id, uploaded_file_id):
     meta = sheet_info.get('metadata', {})
     update_fields = ['total_students']
     config.total_students = len(students)
-    for attr in ('course_name', 'course_code', 'academic_year'):
+    for attr in ('course_name', 'course_code', 'academic_year', 'faculty_name', 'year_semester'):
         if meta.get(attr) and not getattr(config, attr, ''):
             setattr(config, attr, meta[attr])
             update_fields.append(attr)
+    if sheet_info.get('co_po_mapping') and not config.co_po_mapping:
+        config.co_po_mapping = sheet_info['co_po_mapping']
+        update_fields.append('co_po_mapping')
     config.save(update_fields=update_fields)
     
     if len(students) == 0:

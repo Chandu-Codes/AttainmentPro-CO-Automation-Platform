@@ -1,7 +1,7 @@
 import openpyxl
 import re
 import logging
-from apps.core.excel_utils import load_workbook_safe
+from apps.core.excel_utils import load_workbook_safe, excel_round, parse_absent_status
 from .calc_engine import (
     distribute_mid1,
     distribute_mid2,
@@ -382,7 +382,10 @@ def parse_input_book_50_50(filepath, target_course_code=None, target_course_name
         if v_htno is None and not v_name:
             continue
         ht_str = str(v_htno or '').strip()
-        if not ht_str or any(kw in ht_str.lower() for kw in ['total', 'average', 's.no', 'roll', 'hall', 'none', 'co1', 'co2', 'co3', 'co4', 'co5', 'course average']):
+        if not ht_str or any(kw in ht_str.lower() for kw in [
+            'total', 'average', 's.no', 'roll', 'hall', 'none', 'co1', 'co2', 'co3', 'co4', 'co5',
+            'course average', 'course end survey', 'co attainment', 'coordinator', 'hod', 'head of', 'principal',
+        ]):
             continue
         # Ensure it contains a digit (valid student identifier)
         if not re.search(r'\d', ht_str):
@@ -437,6 +440,11 @@ def parse_input_book_50_50(filepath, target_course_code=None, target_course_name
 
             co_comp = compute_student_co_components(m1_q, m2_q, ppt_q, see_q)
 
+            raw_m1_cell = sheet.cell(r, col_mid1).value if col_mid1 else None
+            raw_m2_cell = sheet.cell(r, col_mid2).value if col_mid2 else None
+            raw_ppt_cell = sheet.cell(r, col_ppt).value if col_ppt else None
+            raw_see_cell = sheet.cell(r, col_see).value if col_see else None
+
             students.append({
                 'sno': len(students) + 1,
                 'hall_ticket_no': ht_str,
@@ -445,10 +453,10 @@ def parse_input_book_50_50(filepath, target_course_code=None, target_course_name
                 'mid2': m2_tot,
                 'ppt': ppt_tot,
                 'see': see_tot,
-                'mid1_raw': m1_tot,
-                'mid2_raw': m2_tot,
-                'ppt_raw': ppt_tot,
-                'see_raw': see_tot,
+                'mid1_raw': parse_absent_status(raw_m1_cell) or m1_tot,
+                'mid2_raw': parse_absent_status(raw_m2_cell) or m2_tot,
+                'ppt_raw': parse_absent_status(raw_ppt_cell) or ppt_tot,
+                'see_raw': parse_absent_status(raw_see_cell) or see_tot,
                 'mid1_q_wise': m1_q,
                 'mid2_q_wise': m2_q,
                 'ppt_q_wise': ppt_q,
@@ -476,7 +484,7 @@ def parse_input_book_50_50(filepath, target_course_code=None, target_course_name
             see_val = max(0, min(see_val, 50))
 
             # Decompose 50M Internal into 40M MID and 10M PPT
-            mid_val = int(round((int_val / 50.0) * 40.0))
+            mid_val = excel_round((int_val / 50.0) * 40.0, 0)
             ppt_val = max(0, int_val - mid_val)
 
             m1_val = mid_val
@@ -489,10 +497,8 @@ def parse_input_book_50_50(filepath, target_course_code=None, target_course_name
 
             co_comp = compute_student_co_components(m1_q, m2_q, ppt_q, see_q)
 
-            int_str = str(int_raw or '').strip().upper()
-            ext_str = str(ext_raw or '').strip().upper()
-            is_int_ab = int_str in ('AB', 'MP', 'ABSENT', 'MALPRACTICE')
-            is_ext_ab = ext_str in ('AB', 'MP', 'ABSENT', 'MALPRACTICE')
+            int_flag = parse_absent_status(int_raw)
+            ext_flag = parse_absent_status(ext_raw)
 
             students.append({
                 'sno': len(students) + 1,
@@ -502,10 +508,10 @@ def parse_input_book_50_50(filepath, target_course_code=None, target_course_name
                 'mid2': m2_val,
                 'ppt': ppt_val,
                 'see': see_val,
-                'mid1_raw': int_raw if is_int_ab else m1_val,
-                'mid2_raw': int_raw if is_int_ab else m2_val,
-                'ppt_raw': int_raw if is_int_ab else ppt_val,
-                'see_raw': ext_raw if is_ext_ab else see_val,
+                'mid1_raw': int_flag if int_flag else m1_val,
+                'mid2_raw': int_flag if int_flag else m2_val,
+                'ppt_raw': int_flag if int_flag else ppt_val,
+                'see_raw': ext_flag if ext_flag else see_val,
                 'mid1_q_wise': m1_q,
                 'mid2_q_wise': m2_q,
                 'ppt_q_wise': ppt_q,
@@ -524,13 +530,21 @@ def parse_input_book_50_50(filepath, target_course_code=None, target_course_name
         else:
             mid1_raw = sheet.cell(r, col_mid1).value if col_mid1 else 0
             mid2_raw = sheet.cell(r, col_mid2).value if col_mid2 else 0
-            ppt_raw = sheet.cell(r, col_ppt).value if col_ppt else 10
+            if col_ppt:
+                ppt_cell_val = sheet.cell(r, col_ppt).value
+                ppt_raw = 0 if (ppt_cell_val is None or str(ppt_cell_val).strip() == '') else ppt_cell_val
+            else:
+                ppt_raw = 10
             see_raw = sheet.cell(r, col_see).value if col_see else 0
 
             m1_val = clean_mark(mid1_raw)
             m2_val = clean_mark(mid2_raw)
-            ppt_val = clean_mark(ppt_raw) if ppt_raw is not None else 10
+            ppt_val = clean_mark(ppt_raw)
             see_val = clean_mark(see_raw)
+            m1_flag = parse_absent_status(mid1_raw)
+            m2_flag = parse_absent_status(mid2_raw)
+            ppt_flag = parse_absent_status(ppt_raw)
+            see_flag = parse_absent_status(see_raw)
 
             m1_q = distribute_mid1(m1_val)
             m2_q = distribute_mid2(m2_val)
@@ -547,10 +561,10 @@ def parse_input_book_50_50(filepath, target_course_code=None, target_course_name
                 'mid2': m2_val,
                 'ppt': ppt_val,
                 'see': see_val,
-                'mid1_raw': mid1_raw if mid1_raw is not None else "AB",
-                'mid2_raw': mid2_raw if mid2_raw is not None else "AB",
-                'ppt_raw': ppt_raw if ppt_raw is not None else 10,
-                'see_raw': see_raw if see_raw is not None else "AB",
+                'mid1_raw': m1_flag if m1_flag else m1_val,
+                'mid2_raw': m2_flag if m2_flag else m2_val,
+                'ppt_raw': ppt_flag if ppt_flag else ppt_val,
+                'see_raw': see_flag if see_flag else see_val,
                 'mid1_q_wise': m1_q,
                 'mid2_q_wise': m2_q,
                 'ppt_q_wise': ppt_q,

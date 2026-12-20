@@ -24,6 +24,8 @@ from apps.mode_70_30.report_generator import generate_70_30_report
 from apps.mode_60_40.report_generator import generate_60_40_report
 from apps.mode_lab.report_generator import generate_lab_report
 from apps.mode_50_50.report_generator import generate_50_50_report
+from apps.mode_custom.report_generator import generate_custom_report
+from apps.mode_custom.calc_engine import normalize_custom_rules
 
 logger = logging.getLogger(__name__)
 
@@ -82,11 +84,10 @@ MODE_INFO = {
         'default_ay': '2021-2022',
         'default_sem': 'II Year & I Sem',
         'columns_required': [
-            'S. No',
-            'Hall Ticket.No / Roll No',
-            'MID I (Max: 50)',
-            'MID II (Max: 50)',
-            'End Semester / SEE (Max: 70)',
+            'Roll No / Hall Ticket.No',
+            'INT / Internal Marks (Max: 30 or 50)  [or MID I (50) & MID II (50)]',
+            'EXT / External Marks (Max: 70)  [or End Semester / SEE (70)]',
+            'S. No (Optional — auto-assigned)',
             'Student Name (Optional — included in output only if provided)',
         ],
         'sample_filename': 'Input-Book1(Pro-C).xlsx',
@@ -107,11 +108,10 @@ MODE_INFO = {
         'default_ay': '2025-26',
         'default_sem': 'III & V',
         'columns_required': [
-            'Hall Ticket / Roll No',
-            'MID I (Max: 35)',
-            'MID II (Max: 35)',
-            'End Semester (Max: 60)',
-            'PPT Viva (05 - Optional)',
+            'Roll No / Hall Ticket.No',
+            'INT / Internal Marks (Max: 40)  [or MID I (35), MID II (35), PPT (05 - Optional)]',
+            'EXT / External Marks (Max: 60)  [or End Semester / SEE (60)]',
+            'S. No (Optional — auto-assigned)',
             'Student Name (Optional — included in output only if provided)',
         ],
         'sample_filename': 'Input-Book1 -(60-40).xlsx',
@@ -132,10 +132,10 @@ MODE_INFO = {
         'default_ay': '2025-2026',
         'default_sem': 'I Year & I Sem',
         'columns_required': [
-            'S.No',
             'Roll No / Hall Ticket No',
             'INT / Internal Marks (Max: 50)  [or MID I (40), MID II (40), PPT (10)]',
             'EXT / External Marks (Max: 50)  [or End Semester / SEE (50)]',
+            'S.No (Optional — auto-assigned)',
             'Student Name (Optional — included in output only if provided)',
         ],
         'sample_filename': 'Input book (50-50).xlsx',
@@ -156,14 +156,38 @@ MODE_INFO = {
         'default_ay': '2025-2026',
         'default_sem': 'III YEAR / V SEM',
         'columns_required': [
-            'Sl. No.',
-            'Reg. No.',
-            'Int (40)',
-            'End Sem (60)',
-            'Name (Optional — included in output only if provided)',
+            'Roll No / Hall Ticket No / Reg. No.',
+            'INT / Internal Marks (Max: 40)  [or Viva (10), Day-to-Day (10), Int (10), Lab Project (10)]',
+            'EXT / External Marks (Max: 60)  [or End Sem (60)]',
+            'Sl. No. (Optional — auto-assigned)',
+            'Student Name / Name (Optional — included in output only if provided)',
         ],
         'sample_filename': 'Input-Book LAB.xlsx',
-    }
+    },
+    'CUSTOM': {
+        'code': 'CUSTOM',
+        'title': 'Custom Dynamic Attainment (1-100%)',
+        'badge': 'Flexible Dynamic Split (1-100%)',
+        'badge_class': 'mode-custom',
+        'description': 'Configure any Internal / External percentage split from 1 to 100%, custom raw max marks, Direct:Indirect survey ratio, and CO cutoff levels.',
+        'formula_badge': 'TS = ROUND((Int_CO/Int_Max)*W_int + (Ext_CO/Ext_Max)*W_ext, 0)',
+        'icon': 'fa-solid fa-sliders',
+        'color': '#d97706',
+        'default_course': 'Custom OBE Course',
+        'default_code': 'C101',
+        'default_dept': 'Department of Computer Science and Engineering',
+        'default_reg': 'Custom OBE Regulation',
+        'default_ay': '2025-2026',
+        'default_sem': 'I Year & II Sem',
+        'columns_required': [
+            'Roll No / Hall Ticket No',
+            'INT / Internal Marks (configured Raw MID/INT Max)  [or MID I & MID II]',
+            'EXT / External Marks (configured Raw SEE/EXT Max)  [or End Semester / SEE]',
+            'S.No (Optional — auto-assigned)',
+            'Student Name (Optional — included in output only if provided)',
+        ],
+        'sample_filename': 'Input book (50-50).xlsx',
+    },
 }
 
 
@@ -478,6 +502,8 @@ def select_mode(request):
 @login_required(login_url='login')
 def workflow_upload(request, attainment_type):
     """Dynamic upload workflow screen tailored to selected mode (protected)."""
+    if attainment_type == 'CUSTOM':
+        return redirect('custom_attainment')
     if attainment_type not in MODE_INFO:
         messages.warning(request, f"Unknown attainment mode '{attainment_type}'. Defaulting to 70-30.")
         return redirect('workflow_upload', attainment_type='70_30')
@@ -599,6 +625,107 @@ def workflow_upload(request, attainment_type):
 
 
 @login_required(login_url='login')
+def custom_attainment_view(request):
+    """Dedicated Custom Dynamic Attainment (1-100%) configuration & upload page."""
+    mode = MODE_INFO['CUSTOM']
+    profile = _get_user_profile(request.user)
+    default_rules = normalize_custom_rules(None)
+
+    if request.method == 'POST':
+        form = UploadWorkflowForm(request.POST, request.FILES)
+        raw_rules_json = (request.POST.get('custom_rules_json') or '').strip()
+        parsed_rules = None
+        rules_error = None
+        try:
+            if raw_rules_json:
+                parsed_rules = normalize_custom_rules(raw_rules_json, strict=True)
+            else:
+                # Support direct form POST fields as well as JSON payload
+                parsed_rules = normalize_custom_rules({
+                    'internal_weight': request.POST.get('internal_weight', 80),
+                    'external_weight': request.POST.get('external_weight', 20),
+                    'internal_max': request.POST.get('internal_max', 50),
+                    'external_max': request.POST.get('external_max', 50),
+                    'direct_weight': request.POST.get('direct_weight', 80),
+                    'indirect_weight': request.POST.get('indirect_weight', 20),
+                    'l3_cutoff': request.POST.get('l3_cutoff', 60),
+                    'l2_cutoff': request.POST.get('l2_cutoff', 50),
+                }, strict=True)
+        except Exception as exc:
+            rules_error = str(exc)
+
+        if rules_error:
+            messages.error(request, rules_error)
+        elif form.is_valid():
+            uploaded_excel = form.cleaned_data['file']
+            config = form.save(commit=False)
+            config.created_by = request.user
+            config.attainment_type = 'CUSTOM'
+            config.custom_rules = parsed_rules
+
+            config.course_name = form.cleaned_data.get('course_name') or mode.get('default_course', 'Custom OBE Course')
+            config.course_code = form.cleaned_data.get('course_code') or mode.get('default_code', 'C101')
+            config.academic_year = form.cleaned_data.get('academic_year') or mode.get('default_ay', '2025-2026')
+            config.regulation = form.cleaned_data.get('regulation') or f"{parsed_rules['internal_weight']}:{parsed_rules['external_weight']} Custom OBE"
+            config.year_semester = form.cleaned_data.get('year_semester') or mode.get('default_sem', '')
+            config.department = form.cleaned_data.get('department') or (profile.department if profile and profile.department else mode.get('default_dept', ''))
+            config.college_name = form.cleaned_data.get('college_name') or (profile.default_college if profile and profile.default_college else 'MALLA REDDY (MR) DEEMED TO BE UNIVERSITY')
+            if not config.college_address:
+                config.college_address = 'Maisammaguda, Dhulappally (via), Kompally (PO), Secunderabad -500100'
+            config.faculty_name = form.cleaned_data.get('faculty_name') or (request.user.get_full_name() or 'Faculty In-Charge')
+
+            raw_mapping = (form.cleaned_data.get('co_po_mapping_json') or '').strip()
+            if raw_mapping:
+                try:
+                    parsed_map = json.loads(raw_mapping)
+                    if isinstance(parsed_map, dict) and any(k in parsed_map for k in ('CO1', 'CO2', 'CO3', 'CO4', 'CO5')):
+                        config.co_po_mapping = parsed_map
+                except Exception:
+                    pass
+
+            config.survey_co1 = form.cleaned_data.get('survey_co1') or "((48/52)*3+(4/52)*2)"
+            config.survey_co2 = form.cleaned_data.get('survey_co2') or "((44/52)*3+(6/52)*2+(2/52)*1)"
+            config.survey_co3 = form.cleaned_data.get('survey_co3') or "((40/52)*3+(8/52)*2+(4/52))"
+            config.survey_co4 = form.cleaned_data.get('survey_co4') or "((46/52)*3+(4/52)*2+(2/52))"
+            config.survey_co5 = form.cleaned_data.get('survey_co5') or "((42/52)*3+(7/52)*2+(3/52))"
+            config.save()
+
+            up_file = UploadedFile.objects.create(
+                created_by=request.user,
+                attainment_type='CUSTOM',
+                file=uploaded_excel,
+                original_filename=uploaded_excel.name,
+                course_config=config,
+                status='uploaded',
+            )
+            return redirect('workflow_process', upload_id=up_file.id)
+
+        current_rules = parsed_rules or default_rules
+    else:
+        initial_data = {
+            'attainment_type': 'CUSTOM',
+            'survey_co1': '((48/52)*3+(4/52)*2)',
+            'survey_co2': '((44/52)*3+(6/52)*2+(2/52)*1)',
+            'survey_co3': '((40/52)*3+(8/52)*2+(4/52))',
+            'survey_co4': '((46/52)*3+(4/52)*2+(2/52))',
+            'survey_co5': '((42/52)*3+(7/52)*2+(3/52))',
+        }
+        form = UploadWorkflowForm(initial=initial_data)
+        current_rules = default_rules
+
+    context = {
+        'mode': mode,
+        'form': form,
+        'rules': current_rules,
+        'rules_json': json.dumps(current_rules),
+        'default_po_mapping_json': json.dumps(get_default_70_30_po_mapping()),
+        'po_labels': ['PO-1', 'PO-2', 'PO-3', 'PO-4', 'PO-5', 'PO-6', 'PO-7', 'PO-8', 'PO-9', 'PO-10', 'PO-11', 'PO-12', 'PSO-1', 'PSO-2', 'PSO-3'],
+        'user_profile': profile,
+    }
+    return render(request, 'custom_attainment.html', context)
+
+
+@login_required(login_url='login')
 def workflow_process(request, upload_id):
     """Processing stage view running calculation engine (protected)."""
     up_file = get_object_or_404(UploadedFile, id=upload_id)
@@ -620,6 +747,8 @@ def workflow_process(request, upload_id):
                 report = generate_50_50_report(up_file.course_config.id, up_file.id)
             elif up_file.attainment_type == 'LAB':
                 report = generate_lab_report(up_file.course_config.id, up_file.id)
+            elif up_file.attainment_type == 'CUSTOM':
+                report = generate_custom_report(up_file.course_config.id, up_file.id)
             else:
                 raise ValueError(f"Unsupported attainment type: {up_file.attainment_type}")
 
@@ -644,7 +773,12 @@ def workflow_results(request, report_id):
     """Results screen showing calculation outcomes, charts, ML insights, and AI CQI (protected)."""
     report = _get_authorized_report(request.user, report_id)
     config = report.course_config
-    mode = MODE_INFO.get(report.attainment_type, MODE_INFO['70_30'])
+    mode = dict(MODE_INFO.get(report.attainment_type, MODE_INFO['70_30']))
+    if report.attainment_type == 'CUSTOM':
+        r_rules = normalize_custom_rules(config.custom_rules)
+        mode['title'] = f"{r_rules['internal_weight']}-{r_rules['external_weight']} Custom Attainment"
+        mode['badge'] = f"Custom ({r_rules['internal_weight']}% Int : {r_rules['external_weight']}% Ext)"
+        mode['formula_badge'] = f"TS = (Int/{r_rules['internal_max']})*{r_rules['internal_weight']} + (Ext/{r_rules['external_max']})*{r_rules['external_weight']} | L3>={r_rules['l3_cutoff']}%, L2>={r_rules['l2_cutoff']}%"
     profile = _get_user_profile(request.user)
     default_target = float(profile.target_threshold if profile else 2.0)
 
@@ -693,6 +827,11 @@ def workflow_results(request, report_id):
                 elif report.attainment_type == 'LAB':
                     from apps.mode_lab.excel_reader import read_input_excel
                     students = read_input_excel(file_path)
+                elif report.attainment_type == 'CUSTOM':
+                    from apps.mode_custom.excel_reader import parse_input_book_custom
+                    r_rules = normalize_custom_rules(config.custom_rules)
+                    parsed = parse_input_book_custom(file_path, r_rules)
+                    students = parsed.get('students', [])
 
             if not report.ml_insights:
                 report.ml_insights = generate_comprehensive_ml_insights(students, mode=report.attainment_type, co_stats=co_data)

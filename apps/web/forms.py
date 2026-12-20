@@ -140,6 +140,10 @@ class UploadWorkflowForm(forms.ModelForm):
         required=False,
         widget=forms.HiddenInput(attrs={'id': 'coPoMappingJsonInput'})
     )
+    custom_rules_json = forms.CharField(
+        required=False,
+        widget=forms.HiddenInput(attrs={'id': 'customRulesJsonInput'})
+    )
 
     class Meta:
         model = CourseConfig

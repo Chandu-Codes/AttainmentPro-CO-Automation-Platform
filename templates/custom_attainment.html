@@ -1,0 +1,514 @@
+{% extends 'base.html' %}
+
+{% block title %}Custom Dynamic Attainment (1-100%) | AttainmentPro{% endblock %}
+
+{% block content %}
+<div class="max-w-1200 mx-auto py-2">
+    <!-- Breadcrumb -->
+    <nav aria-label="breadcrumb" class="mb-3">
+        <ol class="breadcrumb" style="font-size: 0.85rem;">
+            <li class="breadcrumb-item"><a href="{% url 'dashboard' %}" class="text-primary">Dashboard</a></li>
+            <li class="breadcrumb-item"><a href="{% url 'select_mode' %}" class="text-primary">Select Mode</a></li>
+            <li class="breadcrumb-item active" aria-current="page">Custom Dynamic Attainment (1–100%)</li>
+        </ol>
+    </nav>
+
+    <!-- Workflow Stepper -->
+    <div class="workflow-stepper mb-4">
+        <div class="step-node active">
+            <span class="step-circle">1</span>
+            <span>Configure Split &amp; Upload</span>
+        </div>
+        <div class="step-node">
+            <span class="step-circle">2</span>
+            <span>Process &amp; Validate</span>
+        </div>
+        <div class="step-node">
+            <span class="step-circle">3</span>
+            <span>Results &amp; Reports</span>
+        </div>
+    </div>
+
+    <!-- Header Banner -->
+    <div class="card-clean p-3 px-4 mb-4 d-flex flex-wrap align-items-center justify-content-between gap-3" style="border-left: 4px solid #d97706;">
+        <div class="d-flex align-items-center gap-3">
+            <div class="attainment-icon-box" style="width: 44px; height: 44px; background-color: #d9770615; color: #d97706;">
+                <i class="fa-solid fa-sliders"></i>
+            </div>
+            <div>
+                <span class="badge-mode mode-custom">
+                    Dynamic Weightage Engine (1–100%)
+                </span>
+                <h4 class="mb-0 fw-bold fs-5 mt-1">Custom Attainment Configuration</h4>
+            </div>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <a href="{% url 'select_mode' %}" class="btn btn-sm btn-secondary-google d-inline-flex align-items-center" id="btnSwitchMode">
+                <i class="fa-solid fa-repeat me-1"></i> Standard Modes
+            </a>
+        </div>
+    </div>
+
+    <form method="POST" enctype="multipart/form-data" id="customAttainmentForm">
+        {% csrf_token %}
+        {{ form.attainment_type }}
+        {{ form.co_po_mapping_json }}
+        {{ form.custom_rules_json }}
+
+        <!-- Dynamic Split & Rules Card -->
+        <div class="card-clean p-4 mb-4">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                <div>
+                    <div class="d-flex align-items-center gap-2">
+                        <i class="fa-solid fa-scale-balanced text-warning fs-5"></i>
+                        <h3 class="h5 fw-bold mb-0">1. Assessment Split &amp; Rubric Rules (Any Range 1–100%)</h3>
+                    </div>
+                    <p class="text-muted small mb-0 mt-1">
+                        Drag the slider or enter any percentage split (e.g., 80–20, 75–25, 40–60, 73–27, 100–0). Internal and External always balance to 100%.
+                    </p>
+                </div>
+                <span class="badge rounded-pill px-3 py-2 fw-semibold" id="weightSumBadge" style="background-color: #dcfce7; color: #166534; font-size: 0.78rem;">
+                    <i class="fa-solid fa-circle-check me-1"></i> Weightage Sum: 100% Valid
+                </span>
+            </div>
+
+            <!-- Interactive 1-100 Slider & Quick Presets -->
+            <div class="p-3 rounded border mb-3" style="background-color: #f8fafc;">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                    <span class="fw-bold small text-dark">
+                        Internal CIE: <span class="text-primary fs-6" id="lblIntWeight">{{ rules.internal_weight }}%</span>
+                    </span>
+                    <div class="d-flex flex-wrap gap-1">
+                        <button type="button" class="btn btn-xs btn-outline-secondary preset-split-btn" data-int="80">80–20 (Int/Ext)</button>
+                        <button type="button" class="btn btn-xs btn-outline-secondary preset-split-btn" data-int="75">75–25 (Int/Ext)</button>
+                        <button type="button" class="btn btn-xs btn-outline-secondary preset-split-btn" data-int="40">40–60 (Int/Ext)</button>
+                        <button type="button" class="btn btn-xs btn-outline-secondary preset-split-btn" data-int="30">30–70 (Int/Ext)</button>
+                        <button type="button" class="btn btn-xs btn-outline-secondary preset-split-btn" data-int="100">100–0 (Int/Ext)</button>
+                    </div>
+                    <span class="fw-bold small text-dark">
+                        External SEE: <span class="text-warning fs-6" id="lblExtWeight">{{ rules.external_weight }}%</span>
+                    </span>
+                </div>
+
+                <input type="range" class="form-range" id="splitRangeSlider" min="0" max="100" step="1" value="{{ rules.internal_weight }}">
+
+                <!-- Visual Proportion Bar -->
+                <div class="progress mt-2" style="height: 10px; border-radius: 999px;">
+                    <div class="progress-bar bg-primary" id="barInternalPct" role="progressbar" style="width: {{ rules.internal_weight }}%;"></div>
+                    <div class="progress-bar bg-warning" id="barExternalPct" role="progressbar" style="width: {{ rules.external_weight }}%;"></div>
+                </div>
+            </div>
+
+            <!-- Fine-Grained Inputs -->
+            <div class="row g-3">
+                <div class="col-6 col-md-3 col-lg-2">
+                    <label class="form-label small fw-semibold">Internal %</label>
+                    <input type="number" class="form-control" id="inputIntWeight" name="internal_weight" min="0" max="100" step="1" value="{{ rules.internal_weight }}">
+                </div>
+                <div class="col-6 col-md-3 col-lg-2">
+                    <label class="form-label small fw-semibold">External %</label>
+                    <input type="number" class="form-control" id="inputExtWeight" name="external_weight" min="0" max="100" step="1" value="{{ rules.external_weight }}">
+                </div>
+                <div class="col-6 col-md-3 col-lg-2">
+                    <label class="form-label small fw-semibold">Raw MID / INT Max</label>
+                    <input type="number" class="form-control" id="inputIntMax" name="internal_max" min="0" max="500" step="1" value="{{ rules.internal_max }}">
+                </div>
+                <div class="col-6 col-md-3 col-lg-2">
+                    <label class="form-label small fw-semibold">Raw SEE / EXT Max</label>
+                    <input type="number" class="form-control" id="inputExtMax" name="external_max" min="0" max="500" step="1" value="{{ rules.external_max }}">
+                </div>
+                <div class="col-6 col-md-3 col-lg-1">
+                    <label class="form-label small fw-semibold">L3 %</label>
+                    <input type="number" class="form-control" id="inputL3Cutoff" name="l3_cutoff" min="1" max="100" step="1" value="{{ rules.l3_cutoff }}">
+                </div>
+                <div class="col-6 col-md-3 col-lg-1">
+                    <label class="form-label small fw-semibold">L2 %</label>
+                    <input type="number" class="form-control" id="inputL2Cutoff" name="l2_cutoff" min="0" max="99" step="1" value="{{ rules.l2_cutoff }}">
+                </div>
+                <div class="col-6 col-md-3 col-lg-1">
+                    <label class="form-label small fw-semibold">Direct %</label>
+                    <input type="number" class="form-control" id="inputDirWeight" name="direct_weight" min="0" max="100" step="1" value="{{ rules.direct_weight }}">
+                </div>
+                <div class="col-6 col-md-3 col-lg-1">
+                    <label class="form-label small fw-semibold">Survey %</label>
+                    <input type="number" class="form-control" id="inputIndWeight" name="indirect_weight" min="0" max="100" step="1" value="{{ rules.indirect_weight }}">
+                </div>
+            </div>
+
+            <!-- Live Formula Preview -->
+            <div class="mt-3 p-2 px-3 rounded d-flex align-items-center gap-2 font-monospace small" style="background-color: #eff6ff; color: #1e3a8a; border: 1px solid #bfdbfe;" id="liveFormulaPreview">
+                <i class="fa-solid fa-function"></i>
+                <span>TS = ROUND((Int_CO / Int_Max) * {{ rules.internal_weight }} + (Ext_CO / Ext_Max) * {{ rules.external_weight }}, 0)</span>
+            </div>
+            <div class="alert alert-danger py-2 px-3 small mt-2 mb-0 d-none" id="customRulesError"></div>
+        </div>
+
+        <!-- Upload + Course Details Grid -->
+        <div class="row g-4">
+            <div class="col-lg-6">
+                <div class="card-clean p-4 h-100">
+                    <div class="d-flex align-items-center gap-2 mb-2">
+                        <i class="fa-solid fa-cloud-arrow-up text-primary fs-5"></i>
+                        <h3 class="h5 fw-bold mb-0">2. Upload Student Marks Excel</h3>
+                    </div>
+                    <p class="text-muted small mb-3">
+                        Upload your raw marks `.xlsx` file. Absent entries (`AB`, `-`, blank) are converted cleanly, and `Student Name` is omitted in the output if absent.
+                    </p>
+
+                    {{ form.file }}
+
+                    <div class="upload-dropzone" id="uploadDropzone">
+                        <div class="upload-dropzone-icon">
+                            <i class="fa-solid fa-cloud-arrow-up"></i>
+                        </div>
+                        <h4 class="fw-bold text-dark fs-6 mb-1">Drag &amp; drop your Excel file here</h4>
+                        <p class="text-muted small mb-3">or browse from your local computer</p>
+                        <span class="badge bg-light text-secondary border px-3 py-1" style="font-size: 0.75rem;">
+                            Supported Format: .xlsx
+                        </span>
+                    </div>
+                    {% if form.file.errors %}
+                    <div class="alert alert-danger py-2 px-3 small mt-3 mb-0">
+                        <i class="fa-solid fa-circle-exclamation me-1"></i>{{ form.file.errors.0 }}
+                    </div>
+                    {% endif %}
+
+                    <div class="file-preview-card" id="filePreviewCard">
+                        <div class="d-flex align-items-center gap-3">
+                            <i class="fa-solid fa-file-excel fs-2 text-success"></i>
+                            <div>
+                                <div class="fw-bold text-dark" id="previewFileName">workbook.xlsx</div>
+                                <div class="text-muted small" id="previewFileSize">0 KB</div>
+                            </div>
+                        </div>
+                        <button type="button" class="btn btn-sm btn-outline-danger border-0" id="btnRemoveFile" title="Remove file">
+                            <i class="fa-solid fa-trash-can"></i>
+                        </button>
+                    </div>
+
+                    <div class="mt-4 pt-3 border-top">
+                        <div class="d-flex align-items-center gap-2 mb-2 text-dark fw-semibold small">
+                            <i class="fa-solid fa-table-list text-primary"></i>
+                            <span>Recognized Column Headers:</span>
+                        </div>
+                        <ul class="list-unstyled mb-0 row g-2" style="font-size: 0.8rem;">
+                            {% for col in mode.columns_required %}
+                            <li class="col-12 text-muted">
+                                <i class="fa-solid fa-circle-dot text-primary me-2" style="font-size: 0.5rem;"></i>
+                                <code class="text-dark bg-light px-2 py-1 rounded">{{ col }}</code>
+                            </li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-lg-6">
+                <div class="card-clean p-4 h-100 d-flex flex-column justify-content-between">
+                    <div>
+                        <div class="d-flex align-items-center gap-2 mb-2">
+                            <i class="fa-solid fa-sliders text-primary fs-5"></i>
+                            <h3 class="h5 fw-bold mb-0">3. Course Metadata &amp; PO Matrix</h3>
+                        </div>
+                        <p class="text-muted small mb-3">
+                            Enter course identifiers for the Excel report banner and optional indirect survey formulas.
+                        </p>
+
+                        <div class="row g-3">
+                            <div class="col-md-8">
+                                <label class="form-label">Subject Name / Course Title <span class="badge bg-primary-subtle text-primary ms-1 fw-normal">Download Filename</span></label>
+                                {{ form.course_name }}
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label">Course Code</label>
+                                {{ form.course_code }}
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Academic Year</label>
+                                {{ form.academic_year }}
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Regulation</label>
+                                {{ form.regulation }}
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Year &amp; Semester</label>
+                                {{ form.year_semester }}
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Faculty Name</label>
+                                {{ form.faculty_name }}
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label">Department</label>
+                                {{ form.department }}
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label">College / Institute Name</label>
+                                {{ form.college_name }}
+                            </div>
+                        </div>
+
+                        <!-- Survey Formulas -->
+                        <div class="col-12 mt-3 pt-3 border-top">
+                            <h5 class="fs-6 fw-bold mb-2 text-primary">
+                                <i class="fa-solid fa-square-poll-vertical me-1"></i> Course End Survey (Indirect Formula Inputs)
+                            </h5>
+                            <div class="row g-2">
+                                <div class="col-md-6">
+                                    <label class="form-label small">CO1 Survey</label>
+                                    {{ form.survey_co1 }}
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label small">CO2 Survey</label>
+                                    {{ form.survey_co2 }}
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label small">CO3 Survey</label>
+                                    {{ form.survey_co3 }}
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label small">CO4 Survey</label>
+                                    {{ form.survey_co4 }}
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label small">CO5 Survey</label>
+                                    {{ form.survey_co5 }}
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Interactive 5x15 CO-PO/PSO Matrix -->
+                        <div class="col-12 mt-3 pt-3 border-top">
+                            <button class="btn btn-sm btn-outline-secondary w-100 d-flex align-items-center justify-content-between" type="button" data-bs-toggle="collapse" data-bs-target="#coPoMatrixCollapse" aria-expanded="false">
+                                <span><i class="fa-solid fa-table-cells me-2 text-primary"></i><strong>Customize 5&times;15 CO–PO / PSO Mapping Matrix</strong> <small class="text-muted">(Optional)</small></span>
+                                <i class="fa-solid fa-chevron-down small"></i>
+                            </button>
+                            <div class="collapse mt-2" id="coPoMatrixCollapse">
+                                <div class="p-2 rounded border bg-light table-responsive">
+                                    <table class="table table-sm table-bordered mb-1 text-center align-middle" id="coPoEditorTable" style="font-size: 0.72rem;">
+                                        <thead class="table-light">
+                                            <tr>
+                                                <th>CO</th>
+                                                {% for p in po_labels %}<th>{{ p }}</th>{% endfor %}
+                                            </tr>
+                                        </thead>
+                                        <tbody id="coPoEditorBody"></tbody>
+                                    </table>
+                                    <div class="text-muted" style="font-size: 0.7rem;">Weights: 1 = Slight, 2 = Moderate, 3 = Substantial, blank = Unmapped.</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mt-4 pt-3 text-end border-top">
+                        <button type="submit" class="btn-primary-google px-4 py-2" id="btnSubmitWorkflow" disabled>
+                            <i class="fa-solid fa-play"></i>
+                            <span>Validate &amp; Calculate Custom Attainment</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </form>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    // 1. Live Weightage Split & Rules Sync
+    const slider = document.getElementById('splitRangeSlider');
+    const inIntW = document.getElementById('inputIntWeight');
+    const inExtW = document.getElementById('inputExtWeight');
+    const inIntMax = document.getElementById('inputIntMax');
+    const inExtMax = document.getElementById('inputExtMax');
+    const inL3 = document.getElementById('inputL3Cutoff');
+    const inL2 = document.getElementById('inputL2Cutoff');
+    const inDirW = document.getElementById('inputDirWeight');
+    const inIndW = document.getElementById('inputIndWeight');
+    const lblIntW = document.getElementById('lblIntWeight');
+    const lblExtW = document.getElementById('lblExtWeight');
+    const barInt = document.getElementById('barInternalPct');
+    const barExt = document.getElementById('barExternalPct');
+    const sumBadge = document.getElementById('weightSumBadge');
+    const previewEl = document.getElementById('liveFormulaPreview');
+    const errEl = document.getElementById('customRulesError');
+    const rulesHidden = document.getElementById('customRulesJsonInput');
+    const submitBtn = document.getElementById('btnSubmitWorkflow');
+
+    function clampInt(val, minVal, maxVal) {
+        const n = parseInt(val, 10);
+        if (isNaN(n)) return minVal;
+        return Math.max(minVal, Math.min(maxVal, n));
+    }
+
+    function syncRulesState(source) {
+        let intW = clampInt(inIntW.value, 0, 100);
+        let extW = clampInt(inExtW.value, 0, 100);
+
+        if (source === 'slider') {
+            intW = clampInt(slider.value, 0, 100);
+            extW = 100 - intW;
+            inIntW.value = intW;
+            inExtW.value = extW;
+        } else if (source === 'int') {
+            extW = 100 - intW;
+            inExtW.value = extW;
+            slider.value = intW;
+        } else if (source === 'ext') {
+            intW = 100 - extW;
+            inIntW.value = intW;
+            slider.value = intW;
+        } else {
+            slider.value = intW;
+        }
+
+        let dirW = clampInt(inDirW.value, 0, 100);
+        let indW = clampInt(inIndW.value, 0, 100);
+        if (source === 'dir') {
+            indW = 100 - dirW;
+            inIndW.value = indW;
+        } else if (source === 'ind') {
+            dirW = 100 - indW;
+            inDirW.value = dirW;
+        }
+
+        const intMax = parseFloat(inIntMax.value || 0);
+        const extMax = parseFloat(inExtMax.value || 0);
+        const l3 = parseFloat(inL3.value || 60);
+        const l2 = parseFloat(inL2.value || 50);
+
+        lblIntW.textContent = intW + '%';
+        lblExtW.textContent = extW + '%';
+        barInt.style.width = intW + '%';
+        barExt.style.width = extW + '%';
+
+        const sum = intW + extW;
+        let err = '';
+        if (sum !== 100) {
+            err = `Internal (${intW}%) + External (${extW}%) must equal 100% (currently ${sum}%).`;
+        } else if (dirW + indW !== 100) {
+            err = `Direct (${dirW}%) + Survey (${indW}%) must equal 100%.`;
+        } else if (intW > 0 && intMax <= 0) {
+            err = 'Internal Max Marks must be > 0 when Internal % > 0.';
+        } else if (extW > 0 && extMax <= 0) {
+            err = 'External Max Marks must be > 0 when External % > 0.';
+        } else if (!(0 <= l2 && l2 < l3 && l3 <= 100)) {
+            err = 'Cutoffs must satisfy 0 <= Level 2 % < Level 3 % <= 100.';
+        }
+
+        if (err) {
+            sumBadge.style.backgroundColor = '#fee2e2';
+            sumBadge.style.color = '#991b1b';
+            sumBadge.innerHTML = `<i class="fa-solid fa-triangle-exclamation me-1"></i> Sum: ${sum}% Invalid`;
+            errEl.textContent = err;
+            errEl.classList.remove('d-none');
+        } else {
+            sumBadge.style.backgroundColor = '#dcfce7';
+            sumBadge.style.color = '#166534';
+            sumBadge.innerHTML = `<i class="fa-solid fa-circle-check me-1"></i> Weightage Sum: 100% Valid`;
+            errEl.classList.add('d-none');
+        }
+
+        const coInt = intMax > 0 ? +(intMax / 5).toFixed(2) : 0;
+        const coExt = extMax > 0 ? +(extMax / 5).toFixed(2) : 0;
+        previewEl.querySelector('span').textContent =
+            `TS = ROUND((Int_CO / ${coInt}) * ${intW} + (Ext_CO / ${coExt}) * ${extW}, 0) | L3 >= ${l3}%, L2 >= ${l2}%, L1 < ${l2}% | Direct ${dirW}% : Survey ${indW}%`;
+
+        rulesHidden.value = JSON.stringify({
+            internal_weight: intW,
+            external_weight: extW,
+            internal_max: intMax,
+            external_max: extMax,
+            direct_weight: dirW,
+            indirect_weight: indW,
+            l3_cutoff: l3,
+            l2_cutoff: l2,
+        });
+    }
+
+    slider.addEventListener('input', () => syncRulesState('slider'));
+    inIntW.addEventListener('input', () => syncRulesState('int'));
+    inExtW.addEventListener('input', () => syncRulesState('ext'));
+    inDirW.addEventListener('input', () => syncRulesState('dir'));
+    inIndW.addEventListener('input', () => syncRulesState('ind'));
+    [inIntMax, inExtMax, inL3, inL2].forEach(el => el.addEventListener('input', () => syncRulesState('other')));
+
+    document.querySelectorAll('.preset-split-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            slider.value = btn.getAttribute('data-int');
+            syncRulesState('slider');
+        });
+    });
+
+    syncRulesState('init');
+
+    // 2. Interactive 5x15 CO-PO/PSO Matrix
+    const tbody = document.getElementById('coPoEditorBody');
+    const hiddenMapInput = document.getElementById('coPoMappingJsonInput');
+    if (tbody && hiddenMapInput) {
+        const defaultMapping = {{ default_po_mapping_json|default:'{}'|safe }};
+        const poLabels = ['PO-1','PO-2','PO-3','PO-4','PO-5','PO-6','PO-7','PO-8','PO-9','PO-10','PO-11','PO-12','PSO-1','PSO-2','PSO-3'];
+        const coKeys = ['CO1','CO2','CO3','CO4','CO5'];
+
+        function normKey(k) {
+            return String(k || '').toUpperCase().replace(/[-_\s]/g, '');
+        }
+        function readDefaultVal(co, po) {
+            const row = defaultMapping[co] || {};
+            const target = normKey(po);
+            for (const [k, v] of Object.entries(row)) {
+                if (normKey(k) === target && v !== null && v !== undefined && v !== '') {
+                    return String(parseInt(v, 10));
+                }
+            }
+            return '';
+        }
+        function syncHiddenJson() {
+            const out = {};
+            coKeys.forEach(co => {
+                out[co] = {};
+                poLabels.forEach(po => {
+                    const sel = tbody.querySelector(`select[data-co="${co}"][data-po="${po}"]`);
+                    const val = sel ? sel.value : '';
+                    out[co][po] = val ? parseInt(val, 10) : null;
+                });
+            });
+            hiddenMapInput.value = JSON.stringify(out);
+        }
+
+        coKeys.forEach(co => {
+            const tr = document.createElement('tr');
+            const th = document.createElement('td');
+            th.className = 'fw-bold bg-white';
+            th.textContent = co;
+            tr.appendChild(th);
+
+            poLabels.forEach(po => {
+                const td = document.createElement('td');
+                td.className = 'p-0';
+                const sel = document.createElement('select');
+                sel.className = 'form-select form-select-sm border-0 text-center p-1';
+                sel.style.fontSize = '0.72rem';
+                sel.style.minWidth = '42px';
+                sel.setAttribute('data-co', co);
+                sel.setAttribute('data-po', po);
+                ['', '1', '2', '3'].forEach(optVal => {
+                    const opt = document.createElement('option');
+                    opt.value = optVal;
+                    opt.textContent = optVal || '-';
+                    sel.appendChild(opt);
+                });
+                sel.value = readDefaultVal(co, po);
+                sel.addEventListener('change', syncHiddenJson);
+                td.appendChild(sel);
+                tr.appendChild(td);
+            });
+            tbody.appendChild(tr);
+        });
+        syncHiddenJson();
+    }
+});
+</script>
+{% endblock %}

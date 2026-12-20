@@ -1,10 +1,12 @@
 import re
+from copy import copy
 import openpyxl
 from openpyxl.styles import Font, Alignment, PatternFill, Border, Side
 from openpyxl.chart import BarChart, Reference, Series
 from openpyxl.chart.series import SeriesLabel
 from openpyxl.utils import column_index_from_string, get_column_letter
 import apps.core.excel_utils
+from apps.core.excel_utils import compile_cell_styles, excel_round, parse_absent_status
 from .calc_engine import (
     MID1_Q_MAX,
     MID2_Q_MAX,
@@ -381,141 +383,153 @@ def write_excel_report_50_50(config, students, output_path, exact_match=True):
         cell.alignment = align_center
         apply_thin_borders(cell)
 
-    # 9. Student Data Rows (Rows 14 to 13 + N)
+    # 9. Student Data Rows (Rows 14 to 13 + N) - precompiled styles & hoisted coordinates
+    _compiled = compile_cell_styles(wb, {
+        'center': {'font': font_data, 'alignment': align_center, 'border': border_thin},
+        'left': {'font': font_data, 'alignment': align_left, 'border': border_thin},
+    })
+    st_center = _compiled['center']
+    st_left = _compiled['left']
+
+    c4, c5, c6, c7, c8, c9, c10 = (_col_idx(i) for i in range(4, 11))
+    m1_cols = [_col_idx(11 + i) for i in range(11)]
+    c22 = _col_idx(22)
+    m2_cols = [_col_idx(23 + i) for i in range(11)]
+    c34 = _col_idx(34)
+    ppt_cols = [_col_idx(35 + i) for i in range(5)]
+    c40 = _col_idx(40)
+    see_cols = [_col_idx(41 + i) for i in range(5)]
+    c46 = _col_idx(46)
+    co_col_groups = [tuple(_col_idx(47 + co_i * 5 + j) for j in range(5)) for co_i in range(5)]
+
+    l_E, l_F, l_G, l_H = _col_let("E"), _col_let("F"), _col_let("G"), _col_let("H")
+    l_K, l_L, l_M, l_N, l_O, l_P, l_Q, l_R, l_S, l_T, l_U = (_col_let(x) for x in ("K","L","M","N","O","P","Q","R","S","T","U"))
+    l_V, l_W, l_X, l_Y, l_Z = (_col_let(x) for x in ("V","W","X","Y","Z"))
+    l_AA, l_AB, l_AC, l_AD, l_AE, l_AF, l_AG, l_AH = (_col_let(x) for x in ("AA","AB","AC","AD","AE","AF","AG","AH"))
+    l_AI, l_AJ, l_AK, l_AL, l_AM, l_AN = (_col_let(x) for x in ("AI","AJ","AK","AL","AM","AN"))
+    l_AO, l_AP, l_AQ, l_AR, l_AS, l_AT = (_col_let(x) for x in ("AO","AP","AQ","AR","AS","AT"))
+    l_AU, l_AV, l_AW, l_AX, l_AY = (_col_let(x) for x in ("AU","AV","AW","AX","AY"))
+    l_AZ, l_BA, l_BB, l_BC, l_BD = (_col_let(x) for x in ("AZ","BA","BB","BC","BD"))
+    l_BE, l_BF, l_BG, l_BH, l_BI = (_col_let(x) for x in ("BE","BF","BG","BH","BI"))
+    l_BJ, l_BK, l_BL, l_BM, l_BN = (_col_let(x) for x in ("BJ","BK","BL","BM","BN"))
+    l_BO, l_BP, l_BQ, l_BR, l_BS = (_col_let(x) for x in ("BO","BP","BQ","BR","BS"))
+    l_D, l_I, l_J = _col_let("D"), _col_let("I"), _col_let("J")
+
+    def _put(row_num, col_num, val, style_arr):
+        cell = sheet1.cell(row_num, col_num, val)
+        cell._style = style_arr
+
+    sheet1.sheet_format.defaultRowHeight = 15.75
+    sheet1.sheet_format.customHeight = True
     for idx, s in enumerate(students):
         r = 14 + idx
-        sheet1.row_dimensions[r].height = 15.75
 
-        sheet1.cell(r, 1, idx + 1).alignment = align_center
-        sheet1.cell(r, 2, s['hall_ticket_no']).alignment = align_center
+        _put(r, 1, idx + 1, st_center)
+        _put(r, 2, s['hall_ticket_no'], st_center)
         if has_student_names:
-            sheet1.cell(r, 3, s.get('student_name') or s.get('name') or '').alignment = align_left
+            _put(r, 3, s.get('student_name') or s.get('name') or '', st_left)
 
-        sheet1.cell(r, _col_idx(4), _f(f"=G{r}")).alignment = align_center
-        sheet1.cell(r, _col_idx(5), _f(f"=V{r}")).alignment = align_center
-        sheet1.cell(r, _col_idx(6), _f(f"=AH{r}")).alignment = align_center
-        sheet1.cell(r, _col_idx(7), _f(f"=ROUND(AVERAGE(E{r},F{r}),0)")).alignment = align_center
-        sheet1.cell(r, _col_idx(8), _f(f"=AN{r}")).alignment = align_center
-        sheet1.cell(r, _col_idx(9), _f(f"=G{r}+H{r}")).alignment = align_center
-        sheet1.cell(r, _col_idx(10), _f(f"=AT{r}")).alignment = align_center
+        m1_flag = parse_absent_status(s.get('mid1_raw'))
+        m2_flag = parse_absent_status(s.get('mid2_raw'))
+        ppt_flag = parse_absent_status(s.get('ppt_raw'))
+        see_flag = parse_absent_status(s.get('see_raw'))
+
+        _put(r, c4, f"={l_G}{r}", st_center)
+        _put(r, c5, m1_flag if m1_flag else f"={l_V}{r}", st_center)
+        _put(r, c6, m2_flag if m2_flag else f"={l_AH}{r}", st_center)
+        avg_f = (
+            f"=ROUND(SUM({l_E}{r},{l_F}{r})/2,0)"
+            if (m1_flag or m2_flag)
+            else f"=ROUND(AVERAGE({l_E}{r},{l_F}{r}),0)"
+        )
+        _put(r, c7, avg_f, st_center)
+        _put(r, c8, ppt_flag if ppt_flag else f"={l_AN}{r}", st_center)
+        tot_int_f = f"=SUM({l_G}{r},{l_H}{r})" if ppt_flag else f"={l_G}{r}+{l_H}{r}"
+        _put(r, c9, tot_int_f, st_center)
+        _put(r, c10, see_flag if see_flag else f"={l_AT}{r}", st_center)
 
         m1_q = s['mid1_q_wise']
         m2_q = s['mid2_q_wise']
         ppt_q = s['ppt_q_wise']
         see_q = s['see_q_wise']
 
-        # MID I question cells (base cols 11 to 21, K to U)
-        for q_i, q_val in enumerate(m1_q):
-            sheet1.cell(r, _col_idx(11 + q_i), q_val).alignment = align_center
-        sheet1.cell(r, _col_idx(22), _f(f"=SUM(K{r}:U{r})")).alignment = align_center
+        for c_q, q_val in zip(m1_cols, m1_q):
+            _put(r, c_q, q_val, st_center)
+        _put(r, c22, f"=SUM({l_K}{r}:{l_U}{r})", st_center)
 
-        # MID II question cells (base cols 23 to 33, W to AG)
-        for q_i, q_val in enumerate(m2_q):
-            sheet1.cell(r, _col_idx(23 + q_i), q_val).alignment = align_center
-        sheet1.cell(r, _col_idx(34), _f(f"=SUM(W{r}:AG{r})")).alignment = align_center
+        for c_q, q_val in zip(m2_cols, m2_q):
+            _put(r, c_q, q_val, st_center)
+        _put(r, c34, f"=SUM({l_W}{r}:{l_AG}{r})", st_center)
 
-        # PPT cells (base cols 35 to 39, AI to AM)
-        for q_i, q_val in enumerate(ppt_q):
-            sheet1.cell(r, _col_idx(35 + q_i), q_val).alignment = align_center
-        sheet1.cell(r, _col_idx(40), _f(f"=SUM(AI{r}:AM{r})")).alignment = align_center
+        for c_q, q_val in zip(ppt_cols, ppt_q):
+            _put(r, c_q, q_val, st_center)
+        _put(r, c40, f"=SUM({l_AI}{r}:{l_AM}{r})", st_center)
 
-        # SEE cells (base cols 41 to 45, AO to AS)
-        for q_i, q_val in enumerate(see_q):
-            sheet1.cell(r, _col_idx(41 + q_i), q_val).alignment = align_center
-        sheet1.cell(r, _col_idx(46), _f(f"=SUM(AO{r}:AS{r})")).alignment = align_center
+        for c_q, q_val in zip(see_cols, see_q):
+            _put(r, c_q, q_val, st_center)
+        _put(r, c46, f"=SUM({l_AO}{r}:{l_AS}{r})", st_center)
 
-        # CO1 cells (base cols 47 to 51, AU to AY)
-        sheet1.cell(r, _col_idx(47), _f(f"=K{r}+N{r}+O{r}+S{r}")).alignment = align_center
-        sheet1.cell(r, _col_idx(48), _f(f"=AI{r}")).alignment = align_center
-        sheet1.cell(r, _col_idx(49), _f(f"=AO{r}")).alignment = align_center
-        sheet1.cell(r, _col_idx(50), _f(f"=ROUND((AU{r}/16)*40+(AV{r}/2)*10+(AW{r}/10)*50,0)")).alignment = align_center
-        sheet1.cell(r, _col_idx(51), _f(f"=IF(AX{r}>=60,3,IF(AX{r}>=50,2,1))")).alignment = align_center
+        co_formulas = [
+            (f"={l_K}{r}+{l_N}{r}+{l_O}{r}+{l_S}{r}", f"={l_AI}{r}", f"={l_AO}{r}", f"=ROUND(({l_AU}{r}/16)*40+({l_AV}{r}/2)*10+({l_AW}{r}/10)*50,0)", f"=IF({l_AX}{r}>=60,3,IF({l_AX}{r}>=50,2,1))"),
+            (f"={l_L}{r}+{l_P}{r}+{l_Q}{r}+{l_T}{r}", f"={l_AJ}{r}", f"={l_AP}{r}", f"=ROUND(({l_AZ}{r}/16)*40+({l_BA}{r}/2)*10+({l_BB}{r}/10)*50,0)", f"=IF({l_BC}{r}>=60,3,IF({l_BC}{r}>=50,2,1))"),
+            (f"={l_M}{r}+{l_R}{r}+{l_U}{r}+{l_W}{r}+{l_Z}{r}+{l_AE}{r}", f"={l_AK}{r}", f"={l_AQ}{r}", f"=ROUND(({l_BE}{r}/16)*40+({l_BF}{r}/2)*10+({l_BG}{r}/10)*50,0)", f"=IF({l_BH}{r}>=60,3,IF({l_BH}{r}>=50,2,1))"),
+            (f"={l_X}{r}+{l_AA}{r}+{l_AB}{r}+{l_AF}{r}", f"={l_AL}{r}", f"={l_AR}{r}", f"=ROUND(({l_BJ}{r}/16)*40+({l_BK}{r}/2)*10+({l_BL}{r}/10)*50,0)", f"=IF({l_BM}{r}>=60,3,IF({l_BM}{r}>=50,2,1))"),
+            (f"={l_Y}{r}+{l_AC}{r}+{l_AD}{r}+{l_AG}{r}", f"={l_AM}{r}", f"={l_AS}{r}", f"=ROUND(({l_BO}{r}/16)*40+({l_BP}{r}/2)*10+({l_BQ}{r}/10)*50,0)", f"=IF({l_BR}{r}>=60,3,IF({l_BR}{r}>=50,2,1))"),
+        ]
+        for cols_grp, f_grp in zip(co_col_groups, co_formulas):
+            for c_target, f_str in zip(cols_grp, f_grp):
+                _put(r, c_target, f_str, st_center)
 
-        # CO2 cells (base cols 52 to 56, AZ to BD)
-        sheet1.cell(r, _col_idx(52), _f(f"=L{r}+P{r}+Q{r}+T{r}")).alignment = align_center
-        sheet1.cell(r, _col_idx(53), _f(f"=AJ{r}")).alignment = align_center
-        sheet1.cell(r, _col_idx(54), _f(f"=AP{r}")).alignment = align_center
-        sheet1.cell(r, _col_idx(55), _f(f"=ROUND((AZ{r}/16)*40+(BA{r}/2)*10+(BB{r}/10)*50,0)")).alignment = align_center
-        sheet1.cell(r, _col_idx(56), _f(f"=IF(BC{r}>=60,3,IF(BC{r}>=50,2,1))")).alignment = align_center
-
-        # CO3 cells (base cols 57 to 61, BE to BI)
-        sheet1.cell(r, _col_idx(57), _f(f"=M{r}+R{r}+U{r}+W{r}+Z{r}+AE{r}")).alignment = align_center
-        sheet1.cell(r, _col_idx(58), _f(f"=AK{r}")).alignment = align_center
-        sheet1.cell(r, _col_idx(59), _f(f"=AQ{r}")).alignment = align_center
-        sheet1.cell(r, _col_idx(60), _f(f"=ROUND((BE{r}/16)*40+(BF{r}/2)*10+(BG{r}/10)*50,0)")).alignment = align_center
-        sheet1.cell(r, _col_idx(61), _f(f"=IF(BH{r}>=60,3,IF(BH{r}>=50,2,1))")).alignment = align_center
-
-        # CO4 cells (base cols 62 to 66, BJ to BN)
-        sheet1.cell(r, _col_idx(62), _f(f"=X{r}+AA{r}+AB{r}+AF{r}")).alignment = align_center
-        sheet1.cell(r, _col_idx(63), _f(f"=AL{r}")).alignment = align_center
-        sheet1.cell(r, _col_idx(64), _f(f"=AR{r}")).alignment = align_center
-        sheet1.cell(r, _col_idx(65), _f(f"=ROUND((BJ{r}/16)*40+(BK{r}/2)*10+(BL{r}/10)*50,0)")).alignment = align_center
-        sheet1.cell(r, _col_idx(66), _f(f"=IF(BM{r}>=60,3,IF(BM{r}>=50,2,1))")).alignment = align_center
-
-        # CO5 cells (base cols 67 to 71, BO to BS)
-        sheet1.cell(r, _col_idx(67), _f(f"=Y{r}+AC{r}+AD{r}+AG{r}")).alignment = align_center
-        sheet1.cell(r, _col_idx(68), _f(f"=AM{r}")).alignment = align_center
-        sheet1.cell(r, _col_idx(69), _f(f"=AS{r}")).alignment = align_center
-        sheet1.cell(r, _col_idx(70), _f(f"=ROUND((BO{r}/16)*40+(BP{r}/2)*10+(BQ{r}/10)*50,0)")).alignment = align_center
-        sheet1.cell(r, _col_idx(71), _f(f"=IF(BR{r}>=60,3,IF(BR{r}>=50,2,1))")).alignment = align_center
-
-        # Apply fonts and borders
-        for c in range(1, max_table_col + 1):
-            cell = sheet1.cell(r, c)
-            cell.font = font_data
-            apply_thin_borders(cell)
-
-        # Cache calculated formula values for Protected View
         m1_tot = sum(m1_q)
         m2_tot = sum(m2_q)
         ppt_tot = sum(ppt_q)
         see_tot = sum(see_q)
-        avg_mids = int(round((m1_tot + m2_tot) / 2.0))
+        avg_mids = excel_round((m1_tot + m2_tot) / 2.0, 0)
         tot_mids = avg_mids + ppt_tot
 
-        cache1[_shift_coord(f"D{r}")] = avg_mids
-        cache1[_shift_coord(f"E{r}")] = m1_tot
-        cache1[_shift_coord(f"F{r}")] = m2_tot
-        cache1[_shift_coord(f"G{r}")] = avg_mids
-        cache1[_shift_coord(f"H{r}")] = ppt_tot
-        cache1[_shift_coord(f"I{r}")] = tot_mids
-        cache1[_shift_coord(f"J{r}")] = see_tot
+        cache1[f"{l_D}{r}"] = avg_mids
+        cache1[f"{l_E}{r}"] = m1_tot
+        cache1[f"{l_F}{r}"] = m2_tot
+        cache1[f"{l_G}{r}"] = avg_mids
+        cache1[f"{l_H}{r}"] = ppt_tot
+        cache1[f"{l_I}{r}"] = tot_mids
+        cache1[f"{l_J}{r}"] = see_tot
 
-        cache1[_shift_coord(f"V{r}")] = m1_tot
-        cache1[_shift_coord(f"AH{r}")] = m2_tot
-        cache1[_shift_coord(f"AN{r}")] = ppt_tot
-        cache1[_shift_coord(f"AT{r}")] = see_tot
+        cache1[f"{l_V}{r}"] = m1_tot
+        cache1[f"{l_AH}{r}"] = m2_tot
+        cache1[f"{l_AN}{r}"] = ppt_tot
+        cache1[f"{l_AT}{r}"] = see_tot
 
         co_res = compute_student_co_components(m1_q, m2_q, ppt_q, see_q)
-        cache1[_shift_coord(f"AU{r}")] = co_res['mids'][0]
-        cache1[_shift_coord(f"AV{r}")] = co_res['ppts'][0]
-        cache1[_shift_coord(f"AW{r}")] = co_res['sees'][0]
-        cache1[_shift_coord(f"AX{r}")] = co_res['ts'][0]
-        cache1[_shift_coord(f"AY{r}")] = co_res['aw'][0]
+        cache1[f"{l_AU}{r}"] = co_res['mids'][0]
+        cache1[f"{l_AV}{r}"] = co_res['ppts'][0]
+        cache1[f"{l_AW}{r}"] = co_res['sees'][0]
+        cache1[f"{l_AX}{r}"] = co_res['ts'][0]
+        cache1[f"{l_AY}{r}"] = co_res['aw'][0]
 
-        cache1[_shift_coord(f"AZ{r}")] = co_res['mids'][1]
-        cache1[_shift_coord(f"BA{r}")] = co_res['ppts'][1]
-        cache1[_shift_coord(f"BB{r}")] = co_res['sees'][1]
-        cache1[_shift_coord(f"BC{r}")] = co_res['ts'][1]
-        cache1[_shift_coord(f"BD{r}")] = co_res['aw'][1]
+        cache1[f"{l_AZ}{r}"] = co_res['mids'][1]
+        cache1[f"{l_BA}{r}"] = co_res['ppts'][1]
+        cache1[f"{l_BB}{r}"] = co_res['sees'][1]
+        cache1[f"{l_BC}{r}"] = co_res['ts'][1]
+        cache1[f"{l_BD}{r}"] = co_res['aw'][1]
 
-        cache1[_shift_coord(f"BE{r}")] = co_res['mids'][2]
-        cache1[_shift_coord(f"BF{r}")] = co_res['ppts'][2]
-        cache1[_shift_coord(f"BG{r}")] = co_res['sees'][2]
-        cache1[_shift_coord(f"BH{r}")] = co_res['ts'][2]
-        cache1[_shift_coord(f"BI{r}")] = co_res['aw'][2]
+        cache1[f"{l_BE}{r}"] = co_res['mids'][2]
+        cache1[f"{l_BF}{r}"] = co_res['ppts'][2]
+        cache1[f"{l_BG}{r}"] = co_res['sees'][2]
+        cache1[f"{l_BH}{r}"] = co_res['ts'][2]
+        cache1[f"{l_BI}{r}"] = co_res['aw'][2]
 
-        cache1[_shift_coord(f"BJ{r}")] = co_res['mids'][3]
-        cache1[_shift_coord(f"BK{r}")] = co_res['ppts'][3]
-        cache1[_shift_coord(f"BL{r}")] = co_res['sees'][3]
-        cache1[_shift_coord(f"BM{r}")] = co_res['ts'][3]
-        cache1[_shift_coord(f"BN{r}")] = co_res['aw'][3]
+        cache1[f"{l_BJ}{r}"] = co_res['mids'][3]
+        cache1[f"{l_BK}{r}"] = co_res['ppts'][3]
+        cache1[f"{l_BL}{r}"] = co_res['sees'][3]
+        cache1[f"{l_BM}{r}"] = co_res['ts'][3]
+        cache1[f"{l_BN}{r}"] = co_res['aw'][3]
 
-        cache1[_shift_coord(f"BO{r}")] = co_res['mids'][4]
-        cache1[_shift_coord(f"BP{r}")] = co_res['ppts'][4]
-        cache1[_shift_coord(f"BQ{r}")] = co_res['sees'][4]
-        cache1[_shift_coord(f"BR{r}")] = co_res['ts'][4]
-        cache1[_shift_coord(f"BS{r}")] = co_res['aw'][4]
+        cache1[f"{l_BO}{r}"] = co_res['mids'][4]
+        cache1[f"{l_BP}{r}"] = co_res['ppts'][4]
+        cache1[f"{l_BQ}{r}"] = co_res['sees'][4]
+        cache1[f"{l_BR}{r}"] = co_res['ts'][4]
+        cache1[f"{l_BS}{r}"] = co_res['aw'][4]
 
     # 10. Summary Row (Course Average)
     sheet1.row_dimensions[summary_row].height = 15.0
@@ -763,15 +777,23 @@ def write_excel_report_50_50(config, students, output_path, exact_match=True):
         cache2[f"K{r}"] = c3
         cache2[f"M{r}"] = round((c3 / N) * 100, 2) if N else 0.0
 
-    # 13. Clustered Column Bar Chart on Sheet 2
+    # 13. Clustered Column Bar Chart on Sheet 2 (matching MR25-ATTAINMENT-50-50)
     chart = BarChart()
     chart.type = "col"
+    chart.style = 10
     chart.grouping = "clustered"
+    chart.overlap = 0
     chart.title = None
-    chart.width = 15
+    chart.width = 18.5
     chart.height = 7.5
-    chart.x_axis.title = None
-    chart.y_axis.title = None
+    chart.x_axis.title = "Course Outcomes"
+    chart.x_axis.tickLblPos = "nextTo"
+    chart.x_axis.delete = False
+    chart.y_axis.title = "% of Attainment"
+    chart.y_axis.tickLblPos = "nextTo"
+    chart.y_axis.delete = False
+    chart.y_axis.number_format = "0.00"
+    chart.y_axis.scaling.min = 0
 
     # Categories: CO1 to CO5 in B11:B15
     cats = Reference(sheet2, min_col=2, min_row=11, max_row=15)
@@ -780,14 +802,19 @@ def write_excel_report_50_50(config, students, output_path, exact_match=True):
     # Series for Level 1 %, Level 2 %, Level 3 %
     s1_ref = Reference(sheet2, min_col=5, min_row=11, max_row=15)
     s1 = Series(s1_ref, title="Level 1")
+    s1.graphicalProperties.solidFill = "4F81BD"
     s2_ref = Reference(sheet2, min_col=9, min_row=11, max_row=15)
     s2 = Series(s2_ref, title="Level 2")
+    s2.graphicalProperties.solidFill = "C0504D"
     s3_ref = Reference(sheet2, min_col=13, min_row=11, max_row=15)
     s3 = Series(s3_ref, title="Level 3")
+    s3.graphicalProperties.solidFill = "9BBB59"
 
     chart.append(s1)
     chart.append(s2)
     chart.append(s3)
+    chart.legend.position = "r"
+    chart.legend.overlay = False
     sheet2.add_chart(chart, "B17")
 
     # 14. PO & PSO Mapping Matrix (Rows 36 to 43)

@@ -258,8 +258,8 @@
             <i class="fa-solid fa-layer-group"></i>
         </div>
         <div>
-            <div class="journey-stat-val" style="font-size: 1.15rem; font-weight: 700;">4 Models</div>
-            <div class="journey-stat-label">70-30, 60-40, 50-50 &amp; Lab</div>
+            <div class="journey-stat-val" style="font-size: 1.15rem; font-weight: 700;">4 + Custom</div>
+            <div class="journey-stat-label">70-30, 60-40, 50-50, Lab &amp; 1–100%</div>
         </div>
     </div>
 </div>
@@ -311,6 +311,10 @@
                         {% elif r.attainment_type == '50_50' %}
                             <span class="badge-mode mode-5050">
                                 <i class="fa-solid fa-graduation-cap"></i> 50-50
+                            </span>
+                        {% elif r.attainment_type == 'CUSTOM' %}
+                            <span class="badge-mode mode-custom">
+                                <i class="fa-solid fa-sliders"></i> {{ r.course_config.custom_rules.model_label|default:'Custom' }}
                             </span>
                         {% else %}
                             <span class="badge-mode mode-lab">

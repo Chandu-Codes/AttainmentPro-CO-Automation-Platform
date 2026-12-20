@@ -209,4 +209,27 @@ class Mode6040OptionalNameAndFormatTests(TestCase):
         ws1 = wb_f["1"]
         self.assertEqual(ws1.max_column, 68)
         self.assertEqual(ws1["C9"].value, "MID I")
-        self.assertEqual(ws1["H15"].value, 0)  # MP treated cleanly as 0 marks in SEE
+        self.assertEqual(ws1["H15"].value, "MP")  # MP preserved in display cell
+        self.assertEqual(ws1["AQ15"].value, 0)    # Numeric calculation uses 0 for MP
+
+    def test_skips_footer_coordinator_rows(self):
+        import io
+        from apps.mode_60_40.excel_reader import validate_and_read_input_file
+
+        wb_in = openpyxl.Workbook()
+        ws = wb_in.active
+        ws.append(["S.No", "Hall Ticket.No", "Student Name", "MID I", "MID II", "End Semester Exam"])
+        ws.append([1, "24J41A0501", "Alice", 28, 30, 48])
+        ws.append([None, None, "Coordinator", None, None, None])
+        ws.append([None, "", "Course Average", None, None, None])
+        buf = io.BytesIO()
+        wb_in.save(buf)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp_path = os.path.join(tmpdir, "footer_check.xlsx")
+            with open(tmp_path, "wb") as fp:
+                fp.write(buf.getvalue())
+
+            students, _ = validate_and_read_input_file(tmp_path)
+        self.assertEqual(len(students), 1)
+        self.assertEqual(students[0]["hall_ticket"], "24J41A0501")

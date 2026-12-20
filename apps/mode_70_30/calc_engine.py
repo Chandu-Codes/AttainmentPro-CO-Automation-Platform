@@ -1,4 +1,35 @@
 import math
+from functools import lru_cache
+
+
+@lru_cache(maxsize=4096)
+def _distribute_marks_cached(total_int, max_marks):
+    total_max = sum(max_marks)
+    if total_max == 0 or total_int <= 0:
+        return (0,) * len(max_marks)
+
+    if total_int >= total_max:
+        return tuple(max_marks)
+
+    # 1. Take floors of the exact float proportions
+    exact = [total_int * (m / total_max) for m in max_marks]
+    floors = [math.floor(e) for e in exact]
+
+    # 2. Distribute the remainder to questions with the largest decimal fractions
+    remainder_needed = int(round(total_int - sum(floors)))
+    diffs = [(exact[i] - floors[i], i) for i in range(len(max_marks))]
+    diffs.sort(key=lambda x: x[0], reverse=True)
+
+    for i in range(remainder_needed):
+        idx = diffs[i][1]
+        floors[idx] += 1
+
+    # 3. Ensure no question exceeds its designated maximum
+    for i in range(len(floors)):
+        floors[i] = min(floors[i], max_marks[i])
+
+    return tuple(floors)
+
 
 def distribute_marks_proportional(total, max_marks):
     """
@@ -7,35 +38,8 @@ def distribute_marks_proportional(total, max_marks):
     Ensure integer outputs, bounds preservation, and correct summation.
     """
     total_max = sum(max_marks)
-    total = max(0, min(int(round(total)) if isinstance(total, (int, float)) else 0, total_max))
-    
-    if total_max == 0:
-        return [0] * len(max_marks)
-        
-    if total == 0:
-        return [0] * len(max_marks)
-        
-    if total == total_max:
-        return list(max_marks)
-
-    # 1. Take floors of the exact float proportions
-    exact = [total * (m / total_max) for m in max_marks]
-    floors = [math.floor(e) for e in exact]
-    
-    # 2. Distribute the remainder to questions with the largest decimal fractions
-    remainder_needed = int(round(total - sum(floors)))
-    diffs = [(exact[i] - floors[i], i) for i in range(len(max_marks))]
-    diffs.sort(key=lambda x: x[0], reverse=True)
-    
-    for i in range(remainder_needed):
-        idx = diffs[i][1]
-        floors[idx] += 1
-        
-    # 3. Ensure no question exceeds its designated maximum
-    for i in range(len(floors)):
-        floors[i] = min(floors[i], max_marks[i])
-        
-    return floors
+    total_int = max(0, min(int(round(total)) if isinstance(total, (int, float)) else 0, total_max))
+    return list(_distribute_marks_cached(total_int, tuple(max_marks)))
 
 # Max marks definitions for 70-30
 MID1_Q_MAX = [8, 8, 4, 5, 5, 5, 5, 5, 2, 2, 1]

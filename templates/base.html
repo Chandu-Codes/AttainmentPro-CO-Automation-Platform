@@ -81,6 +81,12 @@
                 </a>
             </li>
             <li>
+                <a href="{% url 'custom_attainment' %}" class="sidebar-link {% if request.resolver_match.url_name == 'custom_attainment' %}active{% endif %}">
+                    <i class="fa-solid fa-sliders"></i>
+                    <span>Custom Range (1–100%)</span>
+                </a>
+            </li>
+            <li>
                 <a href="{% url 'reports_list' %}" class="sidebar-link {% if request.resolver_match.url_name == 'reports_list' %}active{% endif %}">
                     <i class="fa-solid fa-chart-line"></i>
                     <span>Reports & Analytics</span>
