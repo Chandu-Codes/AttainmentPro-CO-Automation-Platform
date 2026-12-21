@@ -45,3 +45,7 @@ Desktop.ini
 
 # Log files
 *.log
+
+# Desktop packaging build outputs
+build/
+dist/

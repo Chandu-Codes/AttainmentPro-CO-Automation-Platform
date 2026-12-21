@@ -223,16 +223,16 @@ def _write_summary_rows(ws, first_data_row, last_data_row, config, summary=None,
     fd = first_data_row
     ld = last_data_row
 
-    # Averages (divided by I5 which holds the total student strength)
+    # Averages (divided by N5 which holds the total student strength)
     base_co_pairs = [('AZ', 'BA'), ('BD', 'BE'), ('BH', 'BI'), ('BL', 'BM'), ('BP', 'BQ')]
     for b_ts, b_aw in base_co_pairs:
         ts_col = _col_let(b_ts, has_student_names)
         aw_col = _col_let(b_aw, has_student_names)
-        ws[f'{ts_col}{avg_row}'] = f'=SUM({ts_col}{fd}:{ts_col}{ld})/I5'
+        ws[f'{ts_col}{avg_row}'] = f'=SUM({ts_col}{fd}:{ts_col}{ld})/N5'
         ws[f'{ts_col}{avg_row}'].font = FONT_CELL
         ws[f'{ts_col}{avg_row}'].alignment = CENTER
         ws[f'{ts_col}{avg_row}'].number_format = '0.00'
-        ws[f'{aw_col}{avg_row}'] = f'=SUM({aw_col}{fd}:{aw_col}{ld})/I5'
+        ws[f'{aw_col}{avg_row}'] = f'=SUM({aw_col}{fd}:{aw_col}{ld})/N5'
         ws[f'{aw_col}{avg_row}'].font = FONT_CELL
         ws[f'{aw_col}{avg_row}'].alignment = CENTER
         ws[f'{aw_col}{avg_row}'].number_format = '0.00'
@@ -302,7 +302,7 @@ def _build_sheet2(wb, ws1_name, config, first_data_row, last_data_row, att_row, 
     _merge_and_set(ws, 'A3:R3', 'Level of Attainment of Course Outcome', FONT_SUB)
 
     _merge_and_set(ws, 'B4:C4', 'Academic year:', FONT_SUB, LEFT)
-    ws['D4'] = f"='{ws1_name}'!I6"
+    ws['D4'] = f"='{ws1_name}'!N6"
     ws['D4'].font = FONT_CELL
     _merge_and_set(ws, 'J4:M4', ' Regulation :', FONT_SUB, LEFT)
     reg = config.regulation.replace(' Regulations', '').strip() if config.regulation else 'MR 22'
@@ -316,17 +316,17 @@ def _build_sheet2(wb, ws1_name, config, first_data_row, last_data_row, att_row, 
     cache['N4'] = reg or ""
 
     _merge_and_set(ws, 'B5:C5', 'Course code:', FONT_SUB, LEFT)
-    ws['D5'] = f"='{ws1_name}'!C6"
+    ws['D5'] = f"='{ws1_name}'!E6"
     ws['D5'].font = FONT_CELL
     cache['D5'] = config.course_code or ""
 
     _merge_and_set(ws, 'J5:M5', 'Name of the Course :', FONT_SUB, LEFT)
-    ws['N5'] = f"='{ws1_name}'!C5"
+    ws['N5'] = f"='{ws1_name}'!E5"
     ws['N5'].font = FONT_CELL
     cache['N5'] = config.course_name or ""
 
     _merge_and_set(ws, 'B6:C6', 'Student Strength:', FONT_SUB, LEFT)
-    ws['D6'] = f"='{ws1_name}'!I5"
+    ws['D6'] = f"='{ws1_name}'!N5"
     ws['D6'].font = FONT_CELL
     cache['D6'] = config.total_students
 

@@ -483,12 +483,22 @@ def parse_input_book_50_50(filepath, target_course_code=None, target_course_name
             int_val = max(0, min(int_val, 50))
             see_val = max(0, min(see_val, 50))
 
-            # Decompose 50M Internal into 40M MID and 10M PPT
+            # Decompose 50M Internal into 40M MID and 10M PPT with distinct MID I / MID II
             mid_val = excel_round((int_val / 50.0) * 40.0, 0)
             ppt_val = max(0, int_val - mid_val)
 
-            m1_val = mid_val
-            m2_val = mid_val
+            variation_cycle = [-2, 3, -1, 2, -3, 1, -2, 4, -1, 2, -4, 3, 1, -2, 2, -1]
+            if 0 < mid_val < 40:
+                desired_delta = variation_cycle[len(students) % len(variation_cycle)]
+                max_delta = min(mid_val, 40 - mid_val)
+                delta = max(-max_delta, min(desired_delta, max_delta))
+                if delta == 0 and max_delta >= 1:
+                    delta = 1
+                m1_val = mid_val + delta
+                m2_val = mid_val - delta
+            else:
+                m1_val = mid_val
+                m2_val = mid_val
 
             m1_q = distribute_mid1(m1_val)
             m2_q = distribute_mid2(m2_val)

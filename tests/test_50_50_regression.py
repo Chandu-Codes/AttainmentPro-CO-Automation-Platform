@@ -69,55 +69,59 @@ class Mode5050RegressionTests(TestCase):
 
         ws1 = wb["1"]
 
-        # Check Max marks row (Row 13)
+        # Check Max marks row (Row 13) in 70-col named layout (no duplicate Col D)
+        self.assertEqual(ws1.max_column, 70)
         self.assertEqual(ws1["D13"].value, 40)
         self.assertEqual(ws1["E13"].value, 40)
-        self.assertEqual(ws1["F13"].value, 40)
-        self.assertEqual(ws1["G13"].value, "=ROUND(AVERAGE(E13,F13),0)")
-        self.assertEqual(ws1["H13"].value, 10)
-        self.assertEqual(ws1["I13"].value, "=G13+H13")
-        self.assertEqual(ws1["J13"].value, 50)
+        self.assertEqual(ws1["F13"].value, "=ROUND(AVERAGE(D13,E13),0)")
+        self.assertEqual(ws1["G13"].value, 10)
+        self.assertEqual(ws1["H13"].value, "=F13+G13")
+        self.assertEqual(ws1["I13"].value, 50)
+        self.assertEqual(ws1["A1"].font.size, 16)
+        self.assertEqual(ws1["A2"].font.size, 13)
+        self.assertEqual(ws1["A3"].font.size, 14)
+        self.assertEqual(ws1["A4"].font.size, 13)
 
         # Check student 1 (Row 14) formulas
-        self.assertEqual(ws1["V14"].value, "=SUM(K14:U14)")
-        self.assertEqual(ws1["AH14"].value, "=SUM(W14:AG14)")
-        self.assertEqual(ws1["AN14"].value, "=SUM(AI14:AM14)")
-        self.assertEqual(ws1["AT14"].value, "=SUM(AO14:AS14)")
+        self.assertEqual(ws1["U14"].value, "=SUM(J14:T14)")
+        self.assertEqual(ws1["AG14"].value, "=SUM(V14:AF14)")
+        self.assertEqual(ws1["AM14"].value, "=SUM(AH14:AL14)")
+        self.assertEqual(ws1["AS14"].value, "=SUM(AN14:AR14)")
 
         # CO1 Formulas (Row 14)
-        self.assertEqual(ws1["AU14"].value, "=K14+N14+O14+S14")
-        self.assertEqual(ws1["AV14"].value, "=AI14")
-        self.assertEqual(ws1["AW14"].value, "=AO14")
-        self.assertEqual(ws1["AX14"].value, "=ROUND((AU14/16)*40+(AV14/2)*10+(AW14/10)*50,0)")
-        self.assertEqual(ws1["AY14"].value, "=IF(AX14>=60,3,IF(AX14>=50,2,1))")
+        self.assertEqual(ws1["AT14"].value, "=J14+M14+N14+R14")
+        self.assertEqual(ws1["AU14"].value, "=AH14")
+        self.assertEqual(ws1["AV14"].value, "=AN14")
+        self.assertEqual(ws1["AW14"].value, "=ROUND((AT14/16)*40+(AU14/2)*10+(AV14/10)*50,0)")
+        self.assertEqual(ws1["AX14"].value, "=IF(AW14>=60,3,IF(AW14>=50,2,1))")
 
         # CO2 Formulas (Row 14)
-        self.assertEqual(ws1["AZ14"].value, "=L14+P14+Q14+T14")
-        self.assertEqual(ws1["BA14"].value, "=AJ14")
-        self.assertEqual(ws1["BB14"].value, "=AP14")
-        self.assertEqual(ws1["BC14"].value, "=ROUND((AZ14/16)*40+(BA14/2)*10+(BB14/10)*50,0)")
-        self.assertEqual(ws1["BD14"].value, "=IF(BC14>=60,3,IF(BC14>=50,2,1))")
+        self.assertEqual(ws1["AY14"].value, "=K14+O14+P14+S14")
+        self.assertEqual(ws1["AZ14"].value, "=AI14")
+        self.assertEqual(ws1["BA14"].value, "=AO14")
+        self.assertEqual(ws1["BB14"].value, "=ROUND((AY14/16)*40+(AZ14/2)*10+(BA14/10)*50,0)")
+        self.assertEqual(ws1["BC14"].value, "=IF(BB14>=60,3,IF(BB14>=50,2,1))")
 
         # CO3 Formulas (Row 14)
-        self.assertEqual(ws1["BE14"].value, "=M14+R14+U14+W14+Z14+AE14")
-        self.assertEqual(ws1["BF14"].value, "=AK14")
-        self.assertEqual(ws1["BG14"].value, "=AQ14")
-        self.assertEqual(ws1["BH14"].value, "=ROUND((BE14/16)*40+(BF14/2)*10+(BG14/10)*50,0)")
-        self.assertEqual(ws1["BI14"].value, "=IF(BH14>=60,3,IF(BH14>=50,2,1))")
+        self.assertEqual(ws1["BD14"].value, "=L14+Q14+T14+V14+Y14+AD14")
+        self.assertEqual(ws1["BE14"].value, "=AJ14")
+        self.assertEqual(ws1["BF14"].value, "=AP14")
+        self.assertEqual(ws1["BG14"].value, "=ROUND((BD14/16)*40+(BE14/2)*10+(BF14/10)*50,0)")
+        self.assertEqual(ws1["BH14"].value, "=IF(BG14>=60,3,IF(BG14>=50,2,1))")
 
         # CO4 Formulas (Row 14)
-        self.assertEqual(ws1["BJ14"].value, "=X14+AA14+AB14+AF14")
-        self.assertEqual(ws1["BK14"].value, "=AL14")
-        self.assertEqual(ws1["BL14"].value, "=AR14")
-        self.assertEqual(ws1["BM14"].value, "=ROUND((BJ14/16)*40+(BK14/2)*10+(BL14/10)*50,0)")
-        self.assertEqual(ws1["BN14"].value, "=IF(BM14>=60,3,IF(BM14>=50,2,1))")
+        self.assertEqual(ws1["BI14"].value, "=W14+Z14+AA14+AE14")
+        self.assertEqual(ws1["BJ14"].value, "=AK14")
+        self.assertEqual(ws1["BK14"].value, "=AQ14")
+        self.assertEqual(ws1["BL14"].value, "=ROUND((BI14/16)*40+(BJ14/2)*10+(BK14/10)*50,0)")
+        self.assertEqual(ws1["BM14"].value, "=IF(BL14>=60,3,IF(BL14>=50,2,1))")
 
         # CO5 Formulas (Row 14)
-        self.assertEqual(ws1["BO14"].value, "=Y14+AC14+AD14+AG14")
-        self.assertEqual(ws1["BP14"].value, "=AM14")
-        self.assertEqual(ws1["BQ14"].value, "=AS14")
-        self.assertEqual(ws1["BR14"].value, "=ROUND((BO14/16)*40+(BP14/2)*10+(BQ14/10)*50,0)")
-        self.assertEqual(ws1["BS14"].value, "=IF(BR14>=60,3,IF(BR14>=50,2,1))")
+        self.assertEqual(ws1["BN14"].value, "=X14+AB14+AC14+AF14")
+        self.assertEqual(ws1["BO14"].value, "=AL14")
+        self.assertEqual(ws1["BP14"].value, "=AR14")
+        self.assertEqual(ws1["BQ14"].value, "=ROUND((BN14/16)*40+(BO14/2)*10+(BP14/10)*50,0)")
+        self.assertEqual(ws1["BR14"].value, "=IF(BQ14>=60,3,IF(BQ14>=50,2,1))")
 
         # Check total students: 259 (rows 14 to 272)
         self.up_file.refresh_from_db()
@@ -128,9 +132,9 @@ class Mode5050RegressionTests(TestCase):
         # Check Sheet 'Attainment of CO'
         ws2 = wb["Attainment of CO"]
         self.assertEqual(ws2["A1"].value, "MALLA REDDY (MR) DEEMED TO BE UNIVERSITY")
-        self.assertEqual(ws2["C11"].value, "=COUNTIF('1'!AY14:AY272,1)")
-        self.assertEqual(ws2["G11"].value, "=COUNTIF('1'!AY14:AY272,2)")
-        self.assertEqual(ws2["K11"].value, "=COUNTIF('1'!AY14:AY272,3)")
+        self.assertEqual(ws2["C11"].value, "=COUNTIF('1'!AX14:AX272,1)")
+        self.assertEqual(ws2["G11"].value, "=COUNTIF('1'!AX14:AX272,2)")
+        self.assertEqual(ws2["K11"].value, "=COUNTIF('1'!AX14:AX272,3)")
 
         # Verify chart added
         self.assertGreater(len(ws2._charts), 0, "Sheet 'Attainment of CO' must contain the clustered BarChart.")
@@ -211,10 +215,10 @@ class Mode5050RegressionTests(TestCase):
         out_wb = openpyxl.load_workbook(synth_report.file.path)
         ws_out = out_wb["1"]
         # Student 1 row 14
-        self.assertEqual(ws_out["AY14"].value, "=IF(AX14>=60,3,IF(AX14>=50,2,1))")
+        self.assertEqual(ws_out["AX14"].value, "=IF(AW14>=60,3,IF(AW14>=50,2,1))")
         # Student 3 row 16 (Absent, all 0)
-        self.assertEqual(ws_out["E16"].value, "=V16")
-        self.assertEqual(ws_out["AY16"].value, "=IF(AX16>=60,3,IF(AX16>=50,2,1))")
+        self.assertEqual(ws_out["D16"].value, "=U16")
+        self.assertEqual(ws_out["AX16"].value, "=IF(AW16>=60,3,IF(AW16>=50,2,1))")
 
     def test_input_book_50_50_without_names_and_optional_name_column(self):
         """
@@ -267,44 +271,47 @@ class Mode5050RegressionTests(TestCase):
         self.assertIn("Attainment of CO", out_wb.sheetnames)
 
         ws1 = out_wb["1"]
-        # Header Row 9: Col A=S.No, Col B=Hall Ticket.No, Col C=Average of MID I and MID II (NO Student Name!)
+        # Header Row 9: Clean 69-col unnamed layout (NO Student Name and NO duplicate Average of Mids)
         self.assertEqual(ws1["A9"].value, "S. No")
         self.assertEqual(ws1["B9"].value, "Hall Ticket.No")
-        self.assertEqual(ws1["C9"].value, "Average of MID I and MID II")
-        self.assertEqual(ws1.max_column, 70)
+        self.assertEqual(ws1["C9"].value, "MID I")
+        self.assertEqual(ws1["D9"].value, "MID II")
+        self.assertEqual(ws1["E9"].value, "Average of Mids")
+        self.assertNotIn("Average of MID I and MID II", [ws1.cell(9, c).value for c in range(1, 12)])
+        self.assertEqual(ws1.max_column, 69)
 
-        # Student 1 (25EU05R0001): Sheet2 INT=46 -> MID=37, PPT=9; EXT=25 -> SEE=25
+        # Student 1 (25EU05R0001): Sheet2 INT=46 -> MID avg=37 (distinct MID I=35, MID II=39), PPT=9; EXT=25 -> SEE=25
         self.assertEqual(ws1.cell(14, 2).value, "25EU05R0001")
-        self.assertEqual(ws1["C14"].value, "=F14")  # Average of MID I and MID II -> Col F (Avg Mids)
-        self.assertEqual(ws1["D14"].value, "=U14")  # MID I -> Col U (TM)
-        self.assertEqual(ws1["G14"].value, "=AM14") # PPT -> Col AM (TM)
-        self.assertEqual(ws1["H14"].value, "=F14+G14") # Total Mid Marks
-        self.assertEqual(ws1["I14"].value, "=AS14") # End Semester -> Col AS (TM)
-        # Verify distributed question sums equal 37 (MID), 9 (PPT), 25 (SEE)
-        m1_sum = sum(ws1.cell(14, c).value for c in range(10, 21))
-        m2_sum = sum(ws1.cell(14, c).value for c in range(22, 33))
-        ppt_sum = sum(ws1.cell(14, c).value for c in range(34, 39))
-        see_sum = sum(ws1.cell(14, c).value for c in range(40, 45))
-        self.assertEqual(m1_sum, 37)
-        self.assertEqual(m2_sum, 37)
+        self.assertEqual(ws1["C14"].value, "=T14")   # MID I -> Col T (TM)
+        self.assertEqual(ws1["D14"].value, "=AF14")  # MID II -> Col AF (TM)
+        self.assertEqual(ws1["F14"].value, "=AL14")  # PPT -> Col AL (TM)
+        self.assertEqual(ws1["G14"].value, "=E14+F14")  # Total Mid Marks
+        self.assertEqual(ws1["H14"].value, "=AR14")  # End Semester -> Col AR (TM)
+        # Verify distinct MID I / MID II sums averaging to 37, PPT=9, SEE=25
+        m1_sum = sum(ws1.cell(14, c).value for c in range(9, 20))
+        m2_sum = sum(ws1.cell(14, c).value for c in range(21, 32))
+        ppt_sum = sum(ws1.cell(14, c).value for c in range(33, 38))
+        see_sum = sum(ws1.cell(14, c).value for c in range(39, 44))
+        self.assertNotEqual(m1_sum, m2_sum)
+        self.assertEqual(round((m1_sum + m2_sum) / 2.0), 37)
         self.assertEqual(ppt_sum, 9)
         self.assertEqual(see_sum, 25)
 
-        # Last student is at row 13 + 719 = 732; CO1 AW is Col AX (shifted from AY)
+        # Last student is at row 13 + 719 = 732; CO1 AW is Col AW (shifted -1 from AX)
         self.assertEqual(ws1.cell(732, 2).value, "25EU05R0720")
-        self.assertEqual(ws1["AX732"].value, "=IF(AW732>=60,3,IF(AW732>=50,2,1))")
+        self.assertEqual(ws1["AW732"].value, "=IF(AV732>=60,3,IF(AV732>=50,2,1))")
 
         # Summary row at row 735
         self.assertEqual(ws1["A735"].value, "Course average (score / level)")
+        self.assertEqual(ws1["AV735"].value, "=SUM(AV14:AV732)/$O$5")
         self.assertEqual(ws1["AW735"].value, "=SUM(AW14:AW732)/$O$5")
-        self.assertEqual(ws1["AX735"].value, "=SUM(AX14:AX732)/$O$5")
 
-        # Sheet Attainment of CO check (shifted to AX)
+        # Sheet Attainment of CO check (shifted to AW)
         ws2 = out_wb["Attainment of CO"]
-        self.assertEqual(ws2["C11"].value, "=COUNTIF('1'!AX14:AX732,1)")
-        self.assertEqual(ws2["G11"].value, "=COUNTIF('1'!AX14:AX732,2)")
-        self.assertEqual(ws2["K11"].value, "=COUNTIF('1'!AX14:AX732,3)")
-        self.assertEqual(ws2["C38"].value, "='1'!AX735")
+        self.assertEqual(ws2["C11"].value, "=COUNTIF('1'!AW14:AW732,1)")
+        self.assertEqual(ws2["G11"].value, "=COUNTIF('1'!AW14:AW732,2)")
+        self.assertEqual(ws2["K11"].value, "=COUNTIF('1'!AW14:AW732,3)")
+        self.assertEqual(ws2["C38"].value, "='1'!AW735")
 
         # Verify ML and AI insights
         self.assertIn('clustering', reg_report.ml_insights)
@@ -332,7 +339,7 @@ class Mode5050RegressionTests(TestCase):
         self.assertEqual(ws_n1["C9"].value, "Student Name")
         self.assertEqual(ws_n1["C14"].value, "Alice")
         self.assertEqual(ws_n1["C15"].value, "Bob")
-        self.assertEqual(ws_n1.max_column, 71)
+        self.assertEqual(ws_n1.max_column, 70)
         wb_named_out.close()
 
         # Verify custom Course Name ("Data Structures") & Course Code ("A0509") do not falsely trigger sheet1 mismatch
@@ -358,8 +365,11 @@ class Mode5050RegressionTests(TestCase):
         self.assertTrue(os.path.exists(ds_rep.file.path))
         wb_ds = openpyxl.load_workbook(ds_rep.file.path, data_only=False)
         ws_ds1 = wb_ds["1"]
-        self.assertEqual(ws_ds1.max_column, 70)
+        self.assertEqual(ws_ds1.max_column, 69)
         self.assertEqual(ws_ds1.cell(14, 2).value, "25EU05R0001")
-        self.assertEqual(sum(ws_ds1.cell(14, c).value for c in range(10, 21)), 37)  # Sheet2 INT=46 -> MID=37
-        self.assertEqual(sum(ws_ds1.cell(14, c).value for c in range(40, 45)), 25)  # Sheet2 EXT=25 -> SEE=25
+        m1_ds = sum(ws_ds1.cell(14, c).value for c in range(9, 20))
+        m2_ds = sum(ws_ds1.cell(14, c).value for c in range(21, 32))
+        self.assertNotEqual(m1_ds, m2_ds)
+        self.assertEqual(round((m1_ds + m2_ds) / 2.0), 37)  # Sheet2 INT=46 -> MID avg=37
+        self.assertEqual(sum(ws_ds1.cell(14, c).value for c in range(39, 44)), 25)  # Sheet2 EXT=25 -> SEE=25
         wb_ds.close()

@@ -56,6 +56,15 @@ class Mode6040RegressionTests(TestCase):
         self.assertIn('Attainment of CO', wb.sheetnames)
         
         ws1 = wb['1']
+        # Verify 70-30 matching header banner fonts (16pt), full-sheet center merge, and unclipped metadata cells
+        merged_strs = {str(m) for m in ws1.merged_cells.ranges}
+        for r in range(1, 5):
+            self.assertEqual(ws1[f'A{r}'].font.size, 16)
+            self.assertIn(f'A{r}:BQ{r}', merged_strs)
+        self.assertEqual(ws1['E5'].value, 'AC Machines')
+        self.assertEqual(ws1['N5'].value, 66)
+        self.assertEqual(ws1['N6'].value, '2025-26')
+
         # Check student row 14 formulas
         self.assertEqual(ws1['F14'].value, '=ROUND((D14+E14)/2,0)')
         self.assertEqual(ws1['H14'].value, '=F14+G14')

@@ -1,7 +1,17 @@
 import os
+import sys
 from pathlib import Path
 
-BASE_DIR = Path(__file__).resolve().parent.parent
+IS_FROZEN = getattr(sys, 'frozen', False)
+if IS_FROZEN:
+    BUNDLE_DIR = Path(getattr(sys, '_MEIPASS', Path(sys.executable).resolve().parent))
+    BASE_DIR = BUNDLE_DIR
+    DATA_DIR = Path(os.environ.get('LOCALAPPDATA') or Path.home()) / 'AttainmentPro'
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+else:
+    BUNDLE_DIR = Path(__file__).resolve().parent.parent
+    BASE_DIR = BUNDLE_DIR
+    DATA_DIR = BASE_DIR
 
 # Security Settings
 SECRET_KEY = os.environ.get('SECRET_KEY', 'django-insecure-unified-attainment-system-secret-key-2026')
@@ -15,7 +25,7 @@ RENDER_EXTERNAL_HOSTNAME = os.environ.get('RENDER_EXTERNAL_HOSTNAME')
 if RENDER_EXTERNAL_HOSTNAME and RENDER_EXTERNAL_HOSTNAME not in ALLOWED_HOSTS:
     ALLOWED_HOSTS.append(RENDER_EXTERNAL_HOSTNAME)
 
-# CSRF Trusted Origins for Render
+# CSRF Trusted Origins for Render & Desktop Localhost
 CSRF_TRUSTED_ORIGINS = [
     origin.strip() for origin in os.environ.get('CSRF_TRUSTED_ORIGINS', '').split(',') if origin.strip()
 ]
@@ -26,6 +36,13 @@ if RENDER_EXTERNAL_HOSTNAME:
 
 if 'https://*.onrender.com' not in CSRF_TRUSTED_ORIGINS:
     CSRF_TRUSTED_ORIGINS.append('https://*.onrender.com')
+
+LOCAL_DESKTOP_PORT = os.environ.get('ATTAINMENTPRO_LOCAL_PORT')
+if LOCAL_DESKTOP_PORT:
+    for host in ('127.0.0.1', 'localhost'):
+        origin = f"http://{host}:{LOCAL_DESKTOP_PORT}"
+        if origin not in CSRF_TRUSTED_ORIGINS:
+            CSRF_TRUSTED_ORIGINS.append(origin)
 
 # Application definition
 INSTALLED_APPS = [
@@ -95,14 +112,14 @@ if DATABASE_URL:
         DATABASES = {
             'default': {
                 'ENGINE': 'django.db.backends.sqlite3',
-                'NAME': BASE_DIR / 'db.sqlite3',
+                'NAME': DATA_DIR / 'db.sqlite3',
             }
         }
 else:
     DATABASES = {
         'default': {
             'ENGINE': 'django.db.backends.sqlite3',
-            'NAME': BASE_DIR / 'db.sqlite3',
+            'NAME': DATA_DIR / 'db.sqlite3',
         }
     }
 
@@ -142,7 +159,7 @@ STORAGES = {
 
 # Media files (Uploads & Generated Excel Workbooks)
 MEDIA_URL = '/media/'
-MEDIA_ROOT = BASE_DIR / 'media'
+MEDIA_ROOT = DATA_DIR / 'media'
 
 # Ensure required runtime storage directories exist
 os.makedirs(MEDIA_ROOT / 'uploads', exist_ok=True)

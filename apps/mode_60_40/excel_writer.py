@@ -66,12 +66,13 @@ def build_sheet1_headers(ws, config, has_student_names=True):
     """Build the institutional header rows 1-13 on Sheet '1' matching AC Machines format exactly."""
     max_table_col = 69 if has_student_names else 68
 
-    ws.row_dimensions[1].height = 20.25
-    for r in [2, 3, 4]:
-        ws.row_dimensions[r].height = 15.75
-    ws.row_dimensions[5].height = 14.4
-    ws.row_dimensions[6].height = 14.4
-    ws.row_dimensions[7].height = 13.5
+    ws.row_dimensions[1].height = 22.0
+    ws.row_dimensions[2].height = 21.0
+    ws.row_dimensions[3].height = 21.0
+    ws.row_dimensions[4].height = 19.0
+    ws.row_dimensions[5].height = 18.0
+    ws.row_dimensions[6].height = 18.0
+    ws.row_dimensions[7].height = 18.0
     ws.row_dimensions[8].height = 15.75
     ws.row_dimensions[9].height = 18.75
     ws.row_dimensions[10].height = 24.0
@@ -97,63 +98,37 @@ def build_sheet1_headers(ws, config, has_student_names=True):
         actual_w = 10.5 if (not has_student_names and letter == 'D') else w
         ws.column_dimensions[actual_letter].width = actual_w
 
-    # Header Rows 1 to 4 (No borders around empty cells, clean text)
+    # Header Rows 1 to 4: Exact 70-30 font sizes (16pt) centered across visible institutional width A..Q
     college_name = config.college_name or 'MALLA REDDY ENGINEERING COLLEGE (AUTONOMOUS)'
     college_addr = getattr(config, 'college_address', '') or 'Maisammaguda, Dhulappally (via), Kompally (PO), Secunderabad -500100'
-    _merge_and_set(ws, _rng('A1:BQ1', has_student_names), college_name, FONT_HEADER)
-    _merge_and_set(ws, _rng('A2:BQ2', has_student_names), college_addr, Font(name='Times New Roman', size=11))
-    _merge_and_set(ws, _rng('A3:BQ3', has_student_names), config.department or 'Department of Electrical and Electronics Engineering', FONT_SUB)
-    _merge_and_set(ws, _rng('A4:BQ4', has_student_names), config.regulation or 'MR22 Regulations', FONT_SUB)
+    department_name = config.department or 'Department of Electrical and Electronics Engineering'
+    regulation_name = config.regulation or 'MR22 Regulations'
 
-    # Metadata Rows 5 to 7 (keep E5:H6 and I5:I6 in exact fixed columns; merge C:D if unnamed)
-    _merge_and_set(ws, 'A5:B5', 'Name of the Course:', FONT_SUB, LEFT)
-    if has_student_names:
-        ws['C5'] = config.course_name
-        ws['C5'].font = FONT_SUB
-        ws['C5'].alignment = LEFT
-        ws['C5'].border = ALL_BORDER
-    else:
-        _merge_and_set(ws, 'C5:D5', config.course_name, FONT_SUB, LEFT)
-        _apply_border_range(ws, 5, 5, 3, 4)
+    font_banner_bold = Font(name='Times New Roman', size=16, bold=True)
+    font_banner_reg = Font(name='Times New Roman', size=16)
+    font_meta_label = Font(name='Times New Roman', size=11, bold=True)
+    font_meta_val = Font(name='Times New Roman', size=11)
 
-    _merge_and_set(ws, 'E5:H5', 'Total Number of Students:', FONT_SUB, LEFT)
-    ws['I5'] = config.total_students
-    ws['I5'].font = FONT_SUB
-    ws['I5'].alignment = CENTER
-    ws['I5'].border = ALL_BORDER
+    _merge_and_set(ws, _rng('A1:BQ1', has_student_names), college_name, font_banner_bold)
+    _merge_and_set(ws, _rng('A2:BQ2', has_student_names), college_addr, font_banner_reg)
+    _merge_and_set(ws, _rng('A3:BQ3', has_student_names), department_name, font_banner_bold)
+    _merge_and_set(ws, _rng('A4:BQ4', has_student_names), regulation_name, font_banner_reg)
 
-    _merge_and_set(ws, 'A6:B6', 'Course Code:', FONT_SUB, LEFT)
-    if has_student_names:
-        ws['C6'] = config.course_code
-        ws['C6'].font = FONT_SUB
-        ws['C6'].alignment = LEFT
-        ws['C6'].border = ALL_BORDER
-    else:
-        _merge_and_set(ws, 'C6:D6', config.course_code, FONT_SUB, LEFT)
-        _apply_border_range(ws, 6, 6, 3, 4)
+    # Metadata Rows 5 to 7: Exact 70-30 spacing and 11pt typography without clipping
+    _merge_and_set(ws, 'A5:B5', 'Name of the Course:', font_meta_label, LEFT)
+    _merge_and_set(ws, 'E5:H5', config.course_name, font_meta_val, LEFT)
+    _merge_and_set(ws, 'J5:M5', 'Total Number of Students:', font_meta_label, LEFT)
+    _merge_and_set(ws, 'N5:Q5', int(config.total_students or 0), font_meta_val, LEFT)
 
-    _merge_and_set(ws, 'E6:H6', 'Academic Year: ', FONT_SUB, LEFT)
-    ws['I6'] = config.academic_year
-    ws['I6'].font = FONT_SUB
-    ws['I6'].alignment = CENTER
-    ws['I6'].border = ALL_BORDER
+    _merge_and_set(ws, 'A6:B6', 'Course Code:', font_meta_label, LEFT)
+    _merge_and_set(ws, 'E6:H6', config.course_code, font_meta_val, LEFT)
+    _merge_and_set(ws, 'J6:M6', 'Academic Year: ', font_meta_label, LEFT)
+    _merge_and_set(ws, 'N6:Q6', config.academic_year, font_meta_val, LEFT)
 
-    _merge_and_set(ws, 'A7:B7', 'Year & Semester:', FONT_SUB, LEFT)
-    if has_student_names:
-        ws['C7'] = config.year_semester
-        ws['C7'].font = FONT_SUB
-        ws['C7'].alignment = LEFT
-        ws['C7'].border = ALL_BORDER
-    else:
-        _merge_and_set(ws, 'C7:D7', config.year_semester, FONT_SUB, LEFT)
-        _apply_border_range(ws, 7, 7, 3, 4)
-
-    # Apply borders to merged label ranges (A5:B5, E5:H5, A6:B6, E6:H6, A7:B7)
-    _apply_border_range(ws, 5, 5, 1, 2)  # A5:B5
-    _apply_border_range(ws, 5, 5, 5, 8)  # E5:H5
-    _apply_border_range(ws, 6, 6, 1, 2)  # A6:B6
-    _apply_border_range(ws, 6, 6, 5, 8)  # E6:H6
-    _apply_border_range(ws, 7, 7, 1, 2)  # A7:B7
+    _merge_and_set(ws, 'A7:B7', 'Year & Semester:', font_meta_label, LEFT)
+    _merge_and_set(ws, 'E7:H7', config.year_semester, font_meta_val, LEFT)
+    _merge_and_set(ws, 'J7:M7', 'Faculty Name:', font_meta_label, LEFT)
+    _merge_and_set(ws, 'N7:Q7', config.faculty_name, font_meta_val, LEFT)
 
     # Section Headers (Row 8)
     _merge_and_set(ws, _rng('J8:AG8', has_student_names), 'Continuous Internal Evaluation (CIE)', FONT_SMALL)

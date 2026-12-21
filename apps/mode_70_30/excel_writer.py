@@ -3,7 +3,6 @@ from copy import copy
 import openpyxl
 from openpyxl.styles import Font, Alignment, PatternFill, Border, Side
 from openpyxl.chart import BarChart, Reference, Series
-from openpyxl.chart.label import DataLabelList
 from openpyxl.chart.series import SeriesLabel
 from openpyxl.utils import column_index_from_string, get_column_letter
 import apps.core.excel_utils
@@ -812,9 +811,6 @@ def write_excel_report(config, students, output_path, exact_match=True):
     chart.series[0].graphicalProperties.solidFill = "4F81BD"
     chart.series[1].graphicalProperties.solidFill = "C0504D"
     chart.series[2].graphicalProperties.solidFill = "9BBB59"
-
-    chart.dataLabels = DataLabelList()
-    chart.dataLabels.showVal = True
 
     chart.x_axis.tickLblPos = "nextTo"
     chart.x_axis.delete = False

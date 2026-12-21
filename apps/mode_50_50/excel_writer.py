@@ -62,42 +62,40 @@ def write_excel_report_50_50(config, students, output_path, exact_match=True):
     summary_row = LAST_ROW + 3
 
     has_student_names = any(bool(str(s.get('student_name') or s.get('name') or '').strip()) for s in students)
-    max_table_col = 71 if has_student_names else 70
+    # Clean layout without duplicate 'Average of MID I and MID II' (base Col D):
+    # 70 cols (A..BR) when Student Name is present, 69 cols (A..BQ) when omitted.
+    max_table_col = 70 if has_student_names else 69
 
     def _col_idx(base_idx):
-        if has_student_names or base_idx < 4:
+        if base_idx < 4:
             return base_idx
-        return base_idx - 1
+        shift = 1 if has_student_names else 2
+        if base_idx >= 5:
+            return base_idx - shift
+        return base_idx - (0 if has_student_names else 1)
 
     def _col_let(base_letter):
-        if has_student_names:
-            return base_letter
         idx = column_index_from_string(base_letter)
         return get_column_letter(_col_idx(idx))
 
     def _shift_coord(coord):
-        if has_student_names:
-            return coord
         m = re.match(r'^([A-Z]+)(\d+)$', coord)
         if not m:
             return coord
         return f"{_col_let(m.group(1))}{m.group(2)}"
 
     def _rng(base_rng):
-        if has_student_names:
-            return base_rng
         parts = base_rng.split(':')
         return ':'.join(_shift_coord(p) for p in parts)
 
     def _f(formula_str):
-        if has_student_names:
-            return formula_str
         return re.sub(r'(?<!\$)\b([A-Z]{1,2})(\d+)\b', lambda m: f"{_col_let(m.group(1))}{m.group(2)}", formula_str)
 
     # Common Stylings
-    font_title = Font(name="Times New Roman", size=11, bold=True)
-    font_address = Font(name="Times New Roman", size=10)
-    font_dept = Font(name="Times New Roman", size=11, bold=True)
+    font_title = Font(name="Times New Roman", size=16, bold=True)
+    font_address = Font(name="Times New Roman", size=13)
+    font_dept = Font(name="Times New Roman", size=14, bold=True)
+    font_regulation = Font(name="Times New Roman", size=13, bold=True)
     font_meta_bold = Font(name="Times New Roman", size=11, bold=True)
     font_meta_norm = Font(name="Times New Roman", size=11)
     font_header_sm = Font(name="Times New Roman", size=8, bold=True)
@@ -111,26 +109,31 @@ def write_excel_report_50_50(config, students, output_path, exact_match=True):
     thin_side = Side(style='thin', color='808080')
     border_thin = Border(top=thin_side, bottom=thin_side, left=thin_side, right=thin_side)
 
-    # 1. Metadata rows (1-4)
-    sheet1.merge_cells("A1:AB1")
+    # 1. Metadata rows (1-4): Centered across full sheet width A..last_col
+    r1_rng = _rng("A1:BS1")
+    r2_rng = _rng("A2:BS2")
+    r3_rng = _rng("A3:BS3")
+    r4_rng = _rng("A4:BS4")
+
+    sheet1.merge_cells(r1_rng)
     sheet1["A1"] = config.college_name or "MALLA REDDY (MR) DEEMED TO BE UNIVERSITY"
-    style_range(sheet1, "A1:AB1", font=font_title, alignment=align_center)
-    sheet1.row_dimensions[1].height = 20.25
+    style_range(sheet1, r1_rng, font=font_title, alignment=align_center)
+    sheet1.row_dimensions[1].height = 25.5
 
-    sheet1.merge_cells("A2:AB2")
+    sheet1.merge_cells(r2_rng)
     sheet1["A2"] = config.college_address or "Maisammaguda, Dhulappally (via), Kompally (PO), Secunderabad -500100"
-    style_range(sheet1, "A2:AB2", font=font_address, alignment=align_center)
-    sheet1.row_dimensions[2].height = 20.25
+    style_range(sheet1, r2_rng, font=font_address, alignment=align_center)
+    sheet1.row_dimensions[2].height = 21.0
 
-    sheet1.merge_cells("A3:AB3")
+    sheet1.merge_cells(r3_rng)
     sheet1["A3"] = config.department or "Department of Computer Science and Engineering"
-    style_range(sheet1, "A3:AB3", font=font_dept, alignment=align_center)
-    sheet1.row_dimensions[3].height = 20.25
+    style_range(sheet1, r3_rng, font=font_dept, alignment=align_center)
+    sheet1.row_dimensions[3].height = 22.0
 
-    sheet1.merge_cells("A4:AB4")
+    sheet1.merge_cells(r4_rng)
     sheet1["A4"] = config.regulation or "MR25 Regulations"
-    style_range(sheet1, "A4:AB4", font=font_title, alignment=align_center)
-    sheet1.row_dimensions[4].height = 15.75
+    style_range(sheet1, r4_rng, font=font_regulation, alignment=align_center)
+    sheet1.row_dimensions[4].height = 19.5
 
     # 2. Metadata rows (5-7)
     sheet1.merge_cells("A5:B5")
@@ -210,7 +213,6 @@ def write_excel_report_50_50(config, students, output_path, exact_match=True):
     if has_student_names:
         col_headers_r9.append(("C9:C12", "Student Name"))
     col_headers_r9.extend([
-        ("D9:D12", "Average of MID I and MID II"),
         ("E9:E12", "MID I"),
         ("F9:F12", "MID II"),
         ("G9:G12", "Average of Mids"),
@@ -302,7 +304,6 @@ def write_excel_report_50_50(config, students, output_path, exact_match=True):
 
     # 8. Max Marks Row 13
     sheet1.row_dimensions[13].height = 15.0
-    sheet1[_shift_coord("D13")] = 40
     sheet1[_shift_coord("E13")] = 40
     sheet1[_shift_coord("F13")] = 40
     sheet1[_shift_coord("G13")] = _f("=ROUND(AVERAGE(E13,F13),0)")
@@ -391,7 +392,7 @@ def write_excel_report_50_50(config, students, output_path, exact_match=True):
     st_center = _compiled['center']
     st_left = _compiled['left']
 
-    c4, c5, c6, c7, c8, c9, c10 = (_col_idx(i) for i in range(4, 11))
+    c5, c6, c7, c8, c9, c10 = (_col_idx(i) for i in range(5, 11))
     m1_cols = [_col_idx(11 + i) for i in range(11)]
     c22 = _col_idx(22)
     m2_cols = [_col_idx(23 + i) for i in range(11)]
@@ -413,7 +414,7 @@ def write_excel_report_50_50(config, students, output_path, exact_match=True):
     l_BE, l_BF, l_BG, l_BH, l_BI = (_col_let(x) for x in ("BE","BF","BG","BH","BI"))
     l_BJ, l_BK, l_BL, l_BM, l_BN = (_col_let(x) for x in ("BJ","BK","BL","BM","BN"))
     l_BO, l_BP, l_BQ, l_BR, l_BS = (_col_let(x) for x in ("BO","BP","BQ","BR","BS"))
-    l_D, l_I, l_J = _col_let("D"), _col_let("I"), _col_let("J")
+    l_I, l_J = _col_let("I"), _col_let("J")
 
     def _put(row_num, col_num, val, style_arr):
         cell = sheet1.cell(row_num, col_num, val)
@@ -434,7 +435,6 @@ def write_excel_report_50_50(config, students, output_path, exact_match=True):
         ppt_flag = parse_absent_status(s.get('ppt_raw'))
         see_flag = parse_absent_status(s.get('see_raw'))
 
-        _put(r, c4, f"={l_G}{r}", st_center)
         _put(r, c5, m1_flag if m1_flag else f"={l_V}{r}", st_center)
         _put(r, c6, m2_flag if m2_flag else f"={l_AH}{r}", st_center)
         avg_f = (
@@ -487,7 +487,6 @@ def write_excel_report_50_50(config, students, output_path, exact_match=True):
         avg_mids = excel_round((m1_tot + m2_tot) / 2.0, 0)
         tot_mids = avg_mids + ppt_tot
 
-        cache1[f"{l_D}{r}"] = avg_mids
         cache1[f"{l_E}{r}"] = m1_tot
         cache1[f"{l_F}{r}"] = m2_tot
         cache1[f"{l_G}{r}"] = avg_mids
@@ -590,23 +589,22 @@ def write_excel_report_50_50(config, students, output_path, exact_match=True):
 
     # Column Widths on Sheet 1
     col_widths = {
-        'A': 6.0, 'B': 14.0, 'C': 24.0, 'D': 8.5, 'E': 13.0, 'F': 13.0, 'G': 8.5, 'H': 13.0,
-        'I': 13.0, 'J': 9.5, 'K': 8.5, 'L': 13.0, 'M': 10.5, 'N': 8.5, 'O': 13.0, 'P': 13.0,
-        'Q': 13.0, 'R': 13.0, 'S': 13.0, 'T': 13.0, 'U': 13.0, 'V': 13.0, 'W': 13.0, 'X': 8.5,
-        'Y': 9.5, 'Z': 8.5, 'AA': 13.0, 'AB': 13.0, 'AC': 13.0, 'AD': 13.0, 'AE': 13.0, 'AF': 13.0,
-        'AG': 13.0, 'AH': 13.0, 'AI': 13.0, 'AJ': 13.0, 'AK': 13.0, 'AL': 13.0, 'AM': 13.0,
-        'AN': 13.0, 'AO': 10.5, 'AP': 13.0, 'AQ': 13.0, 'AR': 13.0, 'AS': 13.0, 'AT': 8.5,
-        'AU': 13.0, 'AV': 13.0, 'AW': 13.0, 'AX': 13.0, 'AY': 13.0, 'AZ': 13.0, 'BA': 13.0,
-        'BB': 13.0, 'BC': 13.0, 'BD': 13.0, 'BE': 13.0, 'BF': 13.0, 'BG': 13.0, 'BH': 13.0,
-        'BI': 13.0, 'BJ': 13.0, 'BK': 13.0, 'BL': 13.0, 'BM': 13.0, 'BN': 13.0, 'BO': 13.0,
-        'BP': 13.0, 'BQ': 13.0, 'BR': 13.0, 'BS': 13.0
+        'A': 6.0, 'B': 14.0, 'C': 24.0, 'E': 9.0, 'F': 9.0, 'G': 11.5, 'H': 8.5,
+        'I': 11.5, 'J': 11.5, 'K': 7.5, 'L': 8.5, 'M': 7.5, 'N': 7.0, 'O': 7.0, 'P': 7.0,
+        'Q': 7.0, 'R': 7.0, 'S': 7.5, 'T': 7.5, 'U': 7.0, 'V': 7.5, 'W': 7.5, 'X': 8.0,
+        'Y': 8.5, 'Z': 7.0, 'AA': 7.0, 'AB': 7.0, 'AC': 7.0, 'AD': 7.0, 'AE': 7.0, 'AF': 7.0,
+        'AG': 7.0, 'AH': 7.5, 'AI': 7.0, 'AJ': 7.0, 'AK': 7.0, 'AL': 7.0, 'AM': 7.0,
+        'AN': 7.5, 'AO': 9.5, 'AP': 9.5, 'AQ': 9.5, 'AR': 9.5, 'AS': 9.5, 'AT': 7.5,
+        'AU': 7.5, 'AV': 7.5, 'AW': 7.5, 'AX': 8.5, 'AY': 7.0, 'AZ': 7.5, 'BA': 7.5,
+        'BB': 7.5, 'BC': 8.5, 'BD': 7.0, 'BE': 7.5, 'BF': 7.5, 'BG': 7.5, 'BH': 8.5,
+        'BI': 7.0, 'BJ': 7.5, 'BK': 7.5, 'BL': 7.5, 'BM': 8.5, 'BN': 7.0, 'BO': 7.5,
+        'BP': 7.5, 'BQ': 7.5, 'BR': 8.5, 'BS': 7.0
     }
     for base_col_l, w in col_widths.items():
         if not has_student_names and base_col_l == 'C':
             continue
         actual_col_l = _col_let(base_col_l)
-        actual_w = 10.5 if (not has_student_names and base_col_l == 'D') else w
-        sheet1.column_dimensions[actual_col_l].width = actual_w
+        sheet1.column_dimensions[actual_col_l].width = w
 
     # -------------------------------------------------------------------------
     # SHEET 2: ATTAINMENT OF CO & PO MAPPING MATRIX
@@ -619,18 +617,18 @@ def write_excel_report_50_50(config, students, output_path, exact_match=True):
     # Sheet 2 Header rows 1 to 6
     sheet2.merge_cells("A1:R1")
     sheet2["A1"] = config.college_name or "MALLA REDDY (MR) DEEMED TO BE UNIVERSITY"
-    style_range(sheet2, "A1:R1", font=font_title, alignment=align_center)
-    sheet2.row_dimensions[1].height = 16.5
+    style_range(sheet2, "A1:R1", font=Font(name="Times New Roman", size=15, bold=True), alignment=align_center)
+    sheet2.row_dimensions[1].height = 22.0
 
     sheet2.merge_cells("A2:R2")
     sheet2["A2"] = config.department or "Department of Computer Science and Engineering"
-    style_range(sheet2, "A2:R2", font=font_dept, alignment=align_center)
-    sheet2.row_dimensions[2].height = 16.5
+    style_range(sheet2, "A2:R2", font=Font(name="Times New Roman", size=13, bold=True), alignment=align_center)
+    sheet2.row_dimensions[2].height = 19.5
 
     sheet2.merge_cells("A3:R3")
     sheet2["A3"] = "Level of Attainment of Course Outcome"
-    style_range(sheet2, "A3:R3", font=font_title, alignment=align_center)
-    sheet2.row_dimensions[3].height = 20.25
+    style_range(sheet2, "A3:R3", font=Font(name="Times New Roman", size=13, bold=True), alignment=align_center)
+    sheet2.row_dimensions[3].height = 21.0
 
     sheet2.merge_cells("B4:C4")
     sheet2["B4"] = "Academic year:"

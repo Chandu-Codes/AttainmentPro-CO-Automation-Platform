@@ -140,7 +140,7 @@ class AllModesConsolidatedIntExtTests(TestCase):
                 course_name="LAC 50-50",
             )
             wb = openpyxl.load_workbook(r_50.file.path, data_only=False)
-            self.assertEqual(wb["1"].max_column, 70)  # full 70-col MR25 without empty Student Name
+            self.assertEqual(wb["1"].max_column, 69)  # clean 69-col MR25 without empty Student Name or duplicate Avg
             wb.close()
 
             # 4. Mode LAB with RollNo, INT, EXT (40 / 60)
@@ -181,7 +181,7 @@ class AllModesConsolidatedIntExtTests(TestCase):
             ("Test_70_30.xlsx", "LAB", 258, 48),
             ("Test_70_30.xlsx", "CUSTOM", 258, 57),
             ("test_60_40.xlsx", "60_40", 4078, 68),
-            ("test_50_50.xlsx", "50_50", 5752, 70),
+            ("test_50_50.xlsx", "50_50", 5752, 69),
         ]
         with override_settings(MEDIA_ROOT=self.tmp_media):
             for fname, mode_code, expected_rows, expected_cols in pairs:
@@ -274,22 +274,22 @@ class AllModesConsolidatedIntExtTests(TestCase):
             self.assertEqual(ws60["AQ15"].value, 0)
             wb60.close()
 
-            # 3. 50-50
+            # 3. 50-50 (69 cols unnamed without duplicate Avg of Mids)
             r50 = self._run_mode("50_50", ["Roll No", "INT", "EXT"], rows, course_name="ABMP 50-50")
             wb50 = openpyxl.load_workbook(r50.file.path, data_only=False)
             wb50_v = openpyxl.load_workbook(r50.file.path, data_only=True)
             ws50 = wb50["1"]
-            self.assertEqual(ws50["D14"].value, "=U14")
-            self.assertEqual(ws50["E14"].value, "=AG14")
-            self.assertEqual(ws50["I14"].value, "=AS14")
-            self.assertEqual(wb50_v["1"]["D14"].value, 0)
-            self.assertEqual(wb50_v["1"]["I14"].value, 0)
+            self.assertEqual(ws50["C14"].value, "=T14")
+            self.assertEqual(ws50["D14"].value, "=AF14")
+            self.assertEqual(ws50["H14"].value, "=AR14")
+            self.assertEqual(wb50_v["1"]["C14"].value, 0)
+            self.assertEqual(wb50_v["1"]["H14"].value, 0)
+            self.assertEqual(ws50["C15"].value, "AB")
             self.assertEqual(ws50["D15"].value, "AB")
-            self.assertEqual(ws50["E15"].value, "AB")
-            self.assertEqual(ws50["F15"].value, "=ROUND(SUM(D15,E15)/2,0)")
-            self.assertEqual(ws50["G15"].value, "AB")
-            self.assertEqual(ws50["I15"].value, "MP")
-            self.assertEqual(wb50_v["1"]["AS15"].value, 0)  # numeric SEE sum 0
+            self.assertEqual(ws50["E15"].value, "=ROUND(SUM(C15,D15)/2,0)")
+            self.assertEqual(ws50["F15"].value, "AB")
+            self.assertEqual(ws50["H15"].value, "MP")
+            self.assertEqual(wb50_v["1"]["AR15"].value, 0)  # numeric SEE sum 0
             wb50_v.close()
             wb50.close()
 
